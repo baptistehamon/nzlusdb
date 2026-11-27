@@ -22,16 +22,18 @@ xclim.set_options(as_dataset=False)
 
 # Define indicators
 @climdata
-def daily_cumulative_difference(data, weights=None, tmp_files=True, year_break=None):
+def daily_cumulative_difference(data, weights=None, bypass=False, tmp_files=True, year_break=None):
     """Annual cumulative sum of daily temperature difference above 4.5 degC."""
 
     def _yearly_cumdiff(data):
-        out = idc.cumulative_difference(data, thresh="4.5 degC", condition=">", freq="YS-JUL")
+        out = idc.cumulative_difference(
+            data, thresh="4.5 degC", condition=">", freq="YS-JUL", date_bounds=("07-15", "04-30")
+        )
         return out.where(data.notnull())
 
     data *= weights or 1
     loop = LoopOverYearsWithPath(data, _yearly_cumdiff, freq="YS-JUL", filename="tmp_cherry_cumdiff4.5_<YEAR>.nc")
-    cumdiff = loop(tmp_files=tmp_files, year_break=year_break)
+    cumdiff = loop(tmp_files=tmp_files, year_break=year_break) if not bypass else _yearly_cumdiff(data)
     return cumdiff, loop
 
 
@@ -185,19 +187,20 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
 
             # PHENOLOGY
             # Cumulative Difference Sum above 4.5 degC
-            fname = f"cherry_diff-cumsum4.5_daily_{scen}_{climDS.res}.nc"
+            fname = f"cherry_cumdiff4.5_daily_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
-                fp = None
             else:
+                chunks = {"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else {}
                 cumdiff, loop = daily_cumulative_difference(
                     # climdata decorator params
                     climDS,
                     scen,
                     "tas",
                     units="degC d",
-                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    chunks=chunks,
                     # LoopOverYears params
+                    bypass=True if climDS.res == "25km" else False,
                     tmp_files=True if climDS.res == "5km" else False,
                     year_break=2,
                 )
@@ -280,9 +283,6 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                 write_netcdf(ripening_prob, INDICATORPATH / fname, progressbar=True, verbose=True)
                 wght_cumdiff.close()
                 (INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc").unlink()
-                if fp is not None:
-                    for f in fp:
-                        f.unlink()
             ripening_prob = xr.open_dataarray(INDICATORPATH / fname, chunks={"time": 365, "realization": 2})
 
             # Open-cluster to Ripening Probability
