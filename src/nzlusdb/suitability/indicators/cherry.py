@@ -31,7 +31,7 @@ def daily_cumulative_difference(data, weights=None, bypass=False, tmp_files=True
         )
         return out.where(data.notnull())
 
-    data *= weights or 1
+    data *= weights if weights is not None else 1
     loop = LoopOverYearsWithPath(data, _yearly_cumdiff, freq="YS-JUL", filename="tmp_cherry_cumdiff4.5_<YEAR>.nc")
     cumdiff = loop(tmp_files=tmp_files, year_break=year_break) if not bypass else _yearly_cumdiff(data)
     return cumdiff, loop
@@ -268,6 +268,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
+                # compute weighted cumulative difference above 4.5 degC using open-cluster probability as weights
                 wght_cumdiff, loop = daily_cumulative_difference(
                     # climdata decorator params
                     climDS,
@@ -275,8 +276,9 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     "tas",
                     weights=dbb_prob,
                     units="degC d",
-                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else {},
                     # LoopOverYears params
+                    bypass=True if climDS.res == "25km" else False,
                     tmp_files=True if climDS.res == "5km" else False,
                     year_break=2,
                 )
@@ -284,17 +286,22 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     wght_cumdiff, INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc", progressbar=True, verbose=False
                 )
                 loop.cleanup(wght_cumdiff)
-                xr.open_dataarray(INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc")
-                ripening_prob = xr.apply_ufunc(
-                    lstd.vetharaniam2022_eq5,
-                    wght_cumdiff,
-                    kwargs={"a": -0.8482, "b": 839.1},
-                    dask="parallelized",
-                ).rename("ripening_probability")
+                wght_cumdiff = xr.open_dataarray(INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc")
+
+                # compute ripening probability using weighted cumulative difference as input
+                ripening_prob = (
+                    xr.apply_ufunc(
+                        lstd.vetharaniam2022_eq5,
+                        wght_cumdiff.chunk({"latitude": 130, "realization": 1} if climDS.res == "5km" else {}),
+                        kwargs={"a": -0.8482, "b": 839.1},
+                        dask="parallelized",
+                        output_dtypes="float32",
+                    )
+                    .rename("ripening_probability")
+                    .assign_attrs(units="1")
+                )
                 write_netcdf(ripening_prob, INDICATORPATH / fname, progressbar=True, verbose=True)
-                wght_cumdiff.close()
-                (INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc").unlink()
-            ripening_prob = xr.open_dataarray(INDICATORPATH / fname, chunks={"time": 365, "realization": 2})
+            ripening_prob = xr.open_dataarray(INDICATORPATH / fname)
 
             # Open-cluster to Ripening Probability
             fname = f"cherry_oc-to-ripening-probability_daily_{scen}_{climDS.res}.nc"
