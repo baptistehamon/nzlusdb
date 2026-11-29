@@ -308,9 +308,14 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                oc_to_ripening_prob = (oc_prob * (1 - ripening_prob)).rename("open_cluster_to_ripening_probability")
+                chunks = {"latitude": 130, "realization": 1} if climDS.res == "5km" else {}
+                oc_to_ripening_prob = (
+                    (oc_prob.chunk(chunks) * (1 - ripening_prob.chunk(chunks)))
+                    .rename("open_cluster_to_ripening_probability")
+                    .assign_attrs(units="1")
+                )
                 write_netcdf(oc_to_ripening_prob, INDICATORPATH / fname, progressbar=True, verbose=True)
-            oc_to_ripening_prob = xr.open_dataarray(INDICATORPATH / fname, chunks={"time": 365, "realization": 2})
+            oc_to_ripening_prob = xr.open_dataarray(INDICATORPATH / fname)
 
             # CLIMATE INDICATORS
             # Chilling Hours
