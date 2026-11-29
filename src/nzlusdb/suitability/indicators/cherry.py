@@ -216,7 +216,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                 dbb_prob = (
                     xr.apply_ufunc(
                         lstd.logistic,
-                        cumdiff,
+                        cumdiff.chunk({"latitude": 130, "realization": 1} if climDS.res == "5km" else {}),
                         kwargs={"a": 0.1446, "b": 174},
                         dask="parallelized",
                     )
@@ -224,7 +224,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     .assign_attrs(units="1")
                 )
                 write_netcdf(dbb_prob, INDICATORPATH / fname, progressbar=True, verbose=True)
-            dbb_prob = xr.open_dataarray(INDICATORPATH / fname, chunks={"time": 365, "realization": 2})
+            dbb_prob = xr.open_dataarray(INDICATORPATH / fname)
 
             # Day of Budbreak
             fname = f"cherry_day_budbreak_annual_{scen}_{climDS.res}.nc"
