@@ -250,14 +250,18 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                oc_prob = xr.apply_ufunc(
-                    lstd.logistic,
-                    cumdiff,
-                    kwargs={"a": 0.1156, "b": 211},
-                    dask="parallelized",
-                ).rename("open_cluster_probability")
+                oc_prob = (
+                    xr.apply_ufunc(
+                        lstd.logistic,
+                        cumdiff.chunk({"latitude": 130, "realization": 1} if climDS.res == "5km" else {}),
+                        kwargs={"a": 0.1156, "b": 211},
+                        dask="parallelized",
+                    )
+                    .rename("open_cluster_probability")
+                    .assign_attrs(units="1")
+                )
                 write_netcdf(oc_prob, INDICATORPATH / fname, progressbar=True, verbose=True)
-            oc_prob = xr.open_dataarray(INDICATORPATH / fname, chunks={"time": 365, "realization": 2})
+            oc_prob = xr.open_dataarray(INDICATORPATH / fname)
 
             # Ripening Probability
             fname = f"cherry_ripening-probability_daily_{scen}_{climDS.res}.nc"
