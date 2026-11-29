@@ -231,10 +231,17 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                dbb = day_threshold_reached(dbb_prob, condition=">=", thresh="0.5", freq="YS-JUL").rename(
-                    "day_budbreak"
+                dbb = (
+                    day_threshold_reached(
+                        dbb_prob.chunk({"latitude": 130, "realization": 1} if climDS.res == "5km" else {}),
+                        condition=">=",
+                        thresh="0.5",
+                        freq="YS-JUL",
+                    )
+                    .rename("day_budbreak")
+                    .assign_attrs(standard_name="day_of_year", units="", is_dayofyear=np.int32(1))
+                    .astype("int32")
                 )
-                dbb = dbb.assign_attrs(units="", is_dayofyear=np.int32(1))
                 write_netcdf(dbb, INDICATORPATH / fname, progressbar=True, verbose=True)
             dbb = xr.open_dataarray(INDICATORPATH / fname)
 
