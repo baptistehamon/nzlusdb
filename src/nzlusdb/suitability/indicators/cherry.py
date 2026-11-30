@@ -53,7 +53,7 @@ def chilling_hours(data, tmp_files=True, year_break=None):
     data = data.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in data.coords else data
 
     loop = LoopOverYearsWithPath(
-        data, _yearly_chilling_hours, freq="YS-MAY", filename="tmp_cherry_chill_units_<YEAR>.nc"
+        data, _yearly_chilling_hours, freq="YS-JUN", filename="tmp_cherry_chill_units_<YEAR>.nc"
     )
     ch = loop(tmp_files=tmp_files, year_break=year_break)
     return ch, loop
@@ -303,6 +303,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     freq="YS-JUN",
                     offset={"months": 1},
                     chunks={"time": xr.groupers.TimeResampler("YS-JUN")},
+                    is_loop=True,
                     # LoopOverYears params
                     tmp_files=True if climDS.res == "5km" else False,
                 )
