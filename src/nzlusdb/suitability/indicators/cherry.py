@@ -170,6 +170,8 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     "tas",
                     units="degC d",
                     chunks=chunks,
+                    is_loop=True,
+                    convert_calendar=False,
                     # LoopOverYears params
                     bypass=True if climDS.res == "25km" else False,
                     tmp_files=True if climDS.res == "5km" else False,
@@ -246,6 +248,8 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     weights=dbb_prob,
                     units="degC d",
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else {},
+                    is_loop=True,
+                    convert_calendar=False,
                     # LoopOverYears params
                     bypass=True if climDS.res == "25km" else False,
                     tmp_files=True if climDS.res == "5km" else False,
@@ -318,6 +322,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     dbb=dbb,
                     units="degC d",
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
                     # LoopOverYears params
                     tmp_files=True if climDS.res == "5km" else False,
                 )
@@ -338,6 +343,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                         {"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else {}
                     ),
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
                     # LoopOverYears params
                     tmp_files=True if climDS.res == "5km" else False,
                 )
