@@ -87,16 +87,15 @@ def frost_survival(data, weight, tmp_files=True, year_break=None):
 
 def budbreak_to_31dec(day_budbreak):
     """Days from budbreak to 31 Dec."""
-    days_31dec = doy_to_days_since(xr.full_like(day_budbreak, 365), "07-01")
-    days_budbreak = doy_to_days_since(day_budbreak, "07-01")
+    days_31dec = doy_to_days_since(xr.full_like(day_budbreak, 365), "07-01").astype("float32")
+    days_budbreak = doy_to_days_since(day_budbreak, "07-01").astype("float32")
     out = (days_31dec - days_budbreak).clip(min=0).rename("days_budbreak_to_31dec").assign_attrs(units="days")
-    out = xr.apply_ufunc(
+    return xr.apply_ufunc(
         lstd.logistic,
         out,
         kwargs={"a": 0.2478, "b": 77},
         dask="parallelized",
     ).convert_calendar("standard")
-    return out
 
 
 def frost_cold(frost_survival, days_budbreak_to_31dec):
