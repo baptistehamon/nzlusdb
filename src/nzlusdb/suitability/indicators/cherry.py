@@ -72,33 +72,17 @@ def growing_degree_days_dbb(data, dbb, tmp_files=True, year_break=None):
 
 
 @climdata
-def frost_survival(data, weight, res):
+def frost_survival(data, weight, tmp_files=True, year_break=None):
     """Frost survival during growing period (from open cluster to ripening)."""
-    if res == "25km":
-        data = data.chunk({"realization": 3})
+
+    def _yearly_fsg(data, weight):
         return indicators.frost_survival(
             data, weight, func=lstd.logistic, fparams={"a": 1.099, "b": -3.4}, freq="YS-JUL"
         )
 
-    if res == "5km":
-        # loop over years to avoid memory issues
-        years = np.unique(data.time.dt.year.values)
-        out = []
-        for y in years[:-1]:
-            data_yr = data.sel(time=slice(f"{y}-07-01", f"{y + 1}-06-30"))
-            weight_yr = weight.sel(time=slice(f"{y}-07-01", f"{y + 1}-06-30"))
-            fs = indicators.frost_survival(
-                data_yr, weight_yr, func=lstd.logistic, fparams={"a": 1.099, "b": -3.4}, freq="YS-JUL"
-            )
-            fname = INDICATORPATH / f"tmp_frost_survival_{y}_5km.nc"
-            write_netcdf(fs, fname, progressbar=True, verbose=False)
-            out.append(fname)
-
-        fp = out
-        out = xr.open_mfdataset(out, combine="by_coords").load()["frost_survival"]
-        for f in fp:
-            f.unlink()
-        return out
+    loop = LoopOverYearsWithPath(data, _yearly_fsg, freq="YS-JUL", filename="tmp_cherry_frost_survival_<YEAR>.nc")
+    fsg = loop(weight=weight, tmp_files=tmp_files, year_break=year_break)
+    return fsg, loop
 
 
 def budbreak_to_31dec(day_budbreak):
@@ -333,7 +317,6 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     scen,
                     "tas",
                     dbb=dbb,
-                    # period=period,
                     units="degC d",
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
                     # LoopOverYears params
@@ -347,10 +330,20 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                fsg = frost_survival(
-                    climDS, "tasmin", weight=oc_to_ripening_prob, period=period, units="", res=climDS.res
+                fsg, loop = frost_survival(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tasmin",
+                    weight=oc_to_ripening_prob.chunk(
+                        {"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else {}
+                    ),
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    # LoopOverYears params
+                    tmp_files=True if climDS.res == "5km" else False,
                 )
                 write_netcdf(fsg, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(fsg)
 
             # Time from Budbreak to 31 Dec
             fname = f"cherry_days-budbreak-to-31dec_annual_{scen}_{climDS.res}.nc"
