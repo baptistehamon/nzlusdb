@@ -60,27 +60,15 @@ def chilling_hours(data, tmp_files=True, year_break=None):
 
 
 @climdata
-def growing_degree_days_dbb(data, dbb, res):
+def growing_degree_days_dbb(data, dbb, tmp_files=True, year_break=None):
     """Growing degree days between day of budbreak and Apr 30."""
-    if res == "25km":
-        out = atmos.growing_degree_days(data, thresh="4.5 degC", freq="YS-JUL", doy_bounds=(dbb, 120))
 
-    elif res == "5km":
-        # loop over years to avoid memory issues
-        years = np.unique(data.time.dt.year.values)
-        out = []
-        for y in years[:-1]:
-            data_yr = data.sel(time=slice(f"{y}-07-01", f"{y + 1}-04-30"))
-            gdd = atmos.growing_degree_days(data_yr, thresh="4.5 degC", freq="YS-JUL", doy_bounds=(dbb, 120))
-            fname = INDICATORPATH / f"tmp_gdd4.5_{y}_5km.nc"
-            write_netcdf(gdd, fname, progressbar=True, verbose=False)
-            out.append(fname)
-        fp = out
-        out = xr.open_mfdataset(out, combine="by_coords").load()["growing_degree_days"]
-        for f in fp:
-            f.unlink()
+    def _yearly_gdd_dbb(data, dbb):
+        return atmos.growing_degree_days(data, thresh="4.5 degC", freq="YS-JUL", doy_bounds=(dbb, 120))
 
-    return out
+    loop = LoopOverYearsWithPath(data, _yearly_gdd_dbb, freq="YS-JUL", filename="tmp_cherry_gdd_dbb_<YEAR>.nc")
+    gdd_dbb = loop(dbb=dbb, tmp_files=tmp_files, year_break=year_break)
+    return gdd_dbb, loop
 
 
 @climdata
@@ -341,8 +329,21 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                gdd_dbb = growing_degree_days_dbb(climDS, "tas", dbb=dbb, period=period, units="degC d", res=climDS.res)
+                gdd_dbb, loop = growing_degree_days_dbb(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tas",
+                    dbb=dbb,
+                    # period=period,
+                    units="degC d",
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    # LoopOverYears params
+                    tmp_files=True if climDS.res == "5km" else False,
+                    year_break=2,
+                )
                 write_netcdf(gdd_dbb, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(gdd_dbb)
 
             # Frost Survival during Growth
             fname = f"cherry_frost-survival_opencluster-ripening_annual_{scen}_{climDS.res}.nc"
