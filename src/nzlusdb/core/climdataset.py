@@ -316,6 +316,7 @@ def climdata(func):
         open_kwargs=None,
         open_as_noleap=True,
         chunks=None,
+        is_loop=False,
         **kwargs,
     ):
         open_kwargs = open_kwargs or {}
@@ -329,15 +330,18 @@ def climdata(func):
         data = select_hist_proj(data[variable], period=period, start_date=start_date, end_date=end_date, freq=freq)
         data = data.chunk(chunks or climDS.chunks)
         out = func(data, **kwargs)
-        if not isinstance(out, xr.DataArray):
+        if not isinstance(out, xr.DataArray) and not is_loop:
             return out
-        if convert_calendar:
-            out = out.convert_calendar("standard")
+        elif is_loop:
+            out, loop = out
+        out = out.convert_calendar("standard") if convert_calendar else out
         if offset:
             out = out.assign_coords(time=(pd.to_datetime(out.time) + pd.DateOffset(**offset)))
-        if units:
-            out = convert_units_to(out, units)
-        return out
+        out = convert_units_to(out, units) if units else out
+        if not is_loop:
+            return out
+        else:
+            return out, loop
 
     return wrapper
 
