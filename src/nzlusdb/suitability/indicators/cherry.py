@@ -190,7 +190,6 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     # LoopOverYears params
                     bypass=True if climDS.res == "25km" else False,
                     tmp_files=True if climDS.res == "5km" else False,
-                    year_break=2,
                 )
                 write_netcdf(cumdiff, INDICATORPATH / fname, progressbar=True, verbose=True)
                 loop.cleanup(cumdiff)
@@ -267,7 +266,6 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     # LoopOverYears params
                     bypass=True if climDS.res == "25km" else False,
                     tmp_files=True if climDS.res == "5km" else False,
-                    year_break=2,
                 )
                 write_netcdf(
                     wght_cumdiff, INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc", progressbar=True, verbose=False
@@ -340,7 +338,6 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
                     # LoopOverYears params
                     tmp_files=True if climDS.res == "5km" else False,
-                    year_break=2,
                 )
                 write_netcdf(gdd_dbb, INDICATORPATH / fname, progressbar=True, verbose=True)
                 loop.cleanup(gdd_dbb)
