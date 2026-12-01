@@ -1,7 +1,6 @@
 """Cherry suitability climate indicators."""
 
-import argparse
-
+import click
 import lsapy.standardize as lstd
 import xarray as xr
 import xclim
@@ -129,7 +128,16 @@ def cracking_survival(data, weight, tmp_files=True, year_break=None):
     return cs, loop
 
 
-def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
+@click.command()
+@click.option(
+    "-res",
+    "--resolution",
+    multiple=True,
+    default=("5km", "1km"),
+    type=click.Choice(["5km", "1km"]),
+    show_default=True,
+)
+def compute(resolution):  # noqa: PLR0912, PLR0914, PLR0915
     """Compute and save all cherry climate indicators."""
     if isinstance(resolution, str):
         resolution = [resolution]
@@ -142,7 +150,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Cumulative Difference Sum above 4.5 degC
             fname = f"cherry_cumdiff4.5_daily_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 chunks = {"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else {}
                 cumdiff, loop = daily_cumulative_difference(
@@ -165,7 +173,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Budbreak Probability
             fname = f"cherry_budbreak-probability_daily_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 dbb_prob = (
                     xr.apply_ufunc(
@@ -183,7 +191,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Day of Budbreak
             fname = f"cherry_day_budbreak_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 dbb = (
                     day_threshold_reached(
@@ -201,7 +209,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Open-cluster Probability
             fname = f"cherry_open-cluster-probability_daily_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 oc_prob = (
                     xr.apply_ufunc(
@@ -219,7 +227,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Ripening Probability
             fname = f"cherry_ripening-probability_daily_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 # compute weighted cumulative difference above 4.5 degC using open-cluster probability as weights
                 wght_cumdiff, loop = daily_cumulative_difference(
@@ -260,7 +268,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Open-cluster to Ripening Probability
             fname = f"cherry_oc-to-ripening-probability_daily_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 chunks = {"latitude": 130, "realization": 1} if climDS.res == "5km" else {}
                 oc_to_ripening_prob = (
@@ -275,7 +283,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Chilling Hours
             fname = f"ch7_0601-0831_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 ch, loop = chilling_hours(
                     # climdata decorator params
@@ -295,7 +303,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Growing Degree Days from Day of Budbreak
             fname = f"cherry_gdd4.5_dbb-0430_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 gdd_dbb, loop = growing_degree_days_dbb(
                     # climdata decorator params
@@ -315,7 +323,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Frost Survival during Growth
             fname = f"cherry_frost-survival_opencluster-ripening_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 fsg, loop = frost_survival(
                     # climdata decorator params
@@ -337,7 +345,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Time from Budbreak to 31 Dec
             fname = f"cherry_days-budbreak-to-31dec_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 dbb_to_31dec = budbreak_to_31dec(dbb)
                 write_netcdf(dbb_to_31dec, INDICATORPATH / fname, progressbar=True, verbose=True)
@@ -346,7 +354,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Frost and Cold
             fname = f"cherry_frost-cold_opencluster-ripening_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 fc = frost_cold(fsg, dbb_to_31dec)
                 write_netcdf(fc, INDICATORPATH / fname, progressbar=True, verbose=True)
@@ -354,7 +362,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Craking Survival
             fname = f"cherry_cracking-survival_1101-ripening_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 chunks = {"time": xr.groupers.TimeResampler("YS-JUL")}
                 cs, loop = cracking_survival(
@@ -373,7 +381,4 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compute and save all cherry climate indicators.")
-    parser.add_argument("--res", nargs="+", default=["5km", "1km"], help="Resolution(s) to process (e.g. 5km, 1km)")
-    args = parser.parse_args()
-    compute(args.res)
+    compute()
