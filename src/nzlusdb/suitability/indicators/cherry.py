@@ -100,7 +100,13 @@ def budbreak_to_31dec(day_budbreak):
 
 def frost_cold(frost_survival, days_budbreak_to_31dec):
     """Frost and cold indicator as the product of frost survival and days from budbreak to 31 Dec."""
-    return (frost_survival * days_budbreak_to_31dec).rename("frost_cold").assign_attrs(units="")
+    with xr.set_options(keep_attrs=False):
+        out = (frost_survival * days_budbreak_to_31dec).rename("frost_cold")
+    return out.assign_attrs(
+        units="1",
+        long_name="Frost and cold",
+        description="Frost and cold indicator as the product of frost survival and days from budbreak to 31 Dec.",
+    )
 
 
 @climdata
