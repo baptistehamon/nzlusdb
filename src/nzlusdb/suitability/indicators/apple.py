@@ -38,7 +38,7 @@ def chill_units(data, tmp_files=True, year_break=None):
     data = data.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in data.coords else data
 
     loop = LoopOverYearsWithPath(data, _yearly_chill_units, freq="YS-MAY", filename="tmp_apple_chill_units_<YEAR>.nc")
-    cu = loop(tmp_files=tmp_files, year_break=year_break)
+    cu = loop("chill_units", tmp_files=tmp_files, year_break=year_break)
     return cu, loop
 
 
@@ -57,7 +57,7 @@ def growing_degree_days_dfb(data, dfb, tmp_files=True, year_break=None):
 
     end = days_since_to_doy(doy_to_days_since(dfb) + 50)
     loop = LoopOverYearsWithPath(data, _yearly_gdd_dfb, freq="YS-JUL", filename="tmp_apple_gdd_dfb_<YEAR>.nc")
-    gdd_dfb = loop(dfb=dfb, end=end, tmp_files=tmp_files, year_break=year_break)
+    gdd_dfb = loop(dfb=dfb, end=end, varname="growing_degree_days", tmp_files=tmp_files, year_break=year_break)
     return gdd_dfb, loop
 
 
@@ -87,7 +87,7 @@ def frost_survival(data, dfb, tmp_files=True, year_break=None):
         )
 
     loop = LoopOverYearsWithPath(data, _yearly_fsg, freq="YS-JUL", filename="tmp_apple_frost_survival_<YEAR>.nc")
-    fsg = loop(dfb=dfb, tmp_files=tmp_files, year_break=year_break)
+    fsg = loop(dfb=dfb, varname="frost_survival", tmp_files=tmp_files, year_break=year_break)
     return fsg, loop
 
 
@@ -113,7 +113,7 @@ def sunburn_survival(data, tmp_files=True, year_break=None):
         )
 
     loop = LoopOverYearsWithPath(data, _yearly_sbs, freq="YS-JUL", filename="tmp_apple_sunburn_survival_<YEAR>.nc")
-    sbs = loop(tmp_files=tmp_files, year_break=year_break)
+    sbs = loop("sunburn_survival", tmp_files=tmp_files, year_break=year_break)
     return sbs, loop
 
 
@@ -158,8 +158,9 @@ def compute(resolution):
                     freq="YS-MAY",
                     offset={"months": 2},
                     chunks={"time": xr.groupers.TimeResampler("YS-MAY")},
+                    is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(cu, INDICATORPATH / fname, progressbar=True, verbose=True)
                 loop.cleanup(cu)
@@ -187,8 +188,9 @@ def compute(resolution):
                     dfb=dfb,
                     units="degC d",
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(gdd_dfb, INDICATORPATH / fname, progressbar=True, verbose=True)
                 loop.cleanup(gdd_dfb)
@@ -206,8 +208,9 @@ def compute(resolution):
                     dfb=dfb,
                     units="",
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(fsg, INDICATORPATH / fname, progressbar=True, verbose=True)
                 loop.cleanup(fsg)
@@ -224,8 +227,9 @@ def compute(resolution):
                     "tasmax",
                     units="",
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(sbs, INDICATORPATH / fname, progressbar=True, verbose=True)
                 loop.cleanup(sbs)
