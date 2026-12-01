@@ -33,7 +33,7 @@ def daily_cumulative_difference(data, weights=None, bypass=False, tmp_files=True
 
     data *= weights if weights is not None else 1
     loop = LoopOverYearsWithPath(data, _yearly_cumdiff, freq="YS-JUL", filename="tmp_cherry_cumdiff4.5_<YEAR>.nc")
-    cumdiff = loop(tmp_files=tmp_files, year_break=year_break) if not bypass else _yearly_cumdiff(data)
+    cumdiff = loop("tas", tmp_files=tmp_files, year_break=year_break) if not bypass else _yearly_cumdiff(data)
     return cumdiff, loop
 
 
@@ -55,7 +55,7 @@ def chilling_hours(data, tmp_files=True, year_break=None):
     loop = LoopOverYearsWithPath(
         data, _yearly_chilling_hours, freq="YS-JUN", filename="tmp_cherry_chill_units_<YEAR>.nc"
     )
-    ch = loop(tmp_files=tmp_files, year_break=year_break)
+    ch = loop("chilling_hours", tmp_files=tmp_files, year_break=year_break)
     return ch, loop
 
 
@@ -67,7 +67,7 @@ def growing_degree_days_dbb(data, dbb, tmp_files=True, year_break=None):
         return atmos.growing_degree_days(data, thresh="4.5 degC", freq="YS-JUL", doy_bounds=(dbb, 120))
 
     loop = LoopOverYearsWithPath(data, _yearly_gdd_dbb, freq="YS-JUL", filename="tmp_cherry_gdd_dbb_<YEAR>.nc")
-    gdd_dbb = loop(dbb=dbb, tmp_files=tmp_files, year_break=year_break)
+    gdd_dbb = loop(dbb=dbb, varname="growing_degree_days", tmp_files=tmp_files, year_break=year_break)
     return gdd_dbb, loop
 
 
@@ -81,7 +81,7 @@ def frost_survival(data, weight, tmp_files=True, year_break=None):
         )
 
     loop = LoopOverYearsWithPath(data, _yearly_fsg, freq="YS-JUL", filename="tmp_cherry_frost_survival_<YEAR>.nc")
-    fsg = loop(weight=weight, tmp_files=tmp_files, year_break=year_break)
+    fsg = loop(weight=weight, varname="frost_survival", tmp_files=tmp_files, year_break=year_break)
     return fsg, loop
 
 
@@ -173,11 +173,11 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     is_loop=True,
                     convert_calendar=False,
                     # LoopOverYears params
-                    bypass=True if climDS.res == "25km" else False,
-                    tmp_files=True if climDS.res == "5km" else False,
+                    bypass=climDS.res == "25km",
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(cumdiff, INDICATORPATH / fname, progressbar=True, verbose=True)
-                loop.cleanup(cumdiff)
+                # del cumdiff; loop.cleanup()
             cumdiff = xr.open_dataarray(INDICATORPATH / fname)
 
             # Budbreak Probability
@@ -251,13 +251,13 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     is_loop=True,
                     convert_calendar=False,
                     # LoopOverYears params
-                    bypass=True if climDS.res == "25km" else False,
-                    tmp_files=True if climDS.res == "5km" else False,
+                    bypass=climDS.res == "25km",
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(
                     wght_cumdiff, INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc", progressbar=True, verbose=False
                 )
-                loop.cleanup(wght_cumdiff)
+                # del wght_cumdiff; loop.cleanup()
                 wght_cumdiff = xr.open_dataarray(INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc")
 
                 # compute ripening probability using weighted cumulative difference as input
@@ -305,10 +305,10 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     chunks={"time": xr.groupers.TimeResampler("YS-JUN")},
                     is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(ch, INDICATORPATH / fname, progressbar=True, verbose=True)
-                loop.cleanup(ch)
+                # del ch; loop.cleanup()
 
             # Growing Degree Days from Day of Budbreak
             fname = f"cherry_gdd4.5_dbb-0430_annual_{scen}_{climDS.res}.nc"
@@ -325,10 +325,10 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
                     is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(gdd_dbb, INDICATORPATH / fname, progressbar=True, verbose=True)
-                loop.cleanup(gdd_dbb)
+                # del gdd_dbb; loop.cleanup()
 
             # Frost Survival during Growth
             fname = f"cherry_frost-survival_opencluster-ripening_annual_{scen}_{climDS.res}.nc"
@@ -346,10 +346,10 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
                     is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(fsg, INDICATORPATH / fname, progressbar=True, verbose=True)
-                loop.cleanup(fsg)
+                # del fsg; loop.cleanup()
 
             # Time from Budbreak to 31 Dec
             fname = f"cherry_days-budbreak-to-31dec_annual_{scen}_{climDS.res}.nc"
