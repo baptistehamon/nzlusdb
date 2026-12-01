@@ -3,7 +3,6 @@
 import argparse
 
 import lsapy.standardize as lstd
-import numpy as np
 import xarray as xr
 import xclim
 from xclim.compute.generic import day_threshold_reached
@@ -13,7 +12,7 @@ from xclim.indicators import atmos
 
 import nzlusdb.core.indcompute as idc
 from nzlusdb.core import indicators
-from nzlusdb.core.climdataset import climateDS, climdata, open_climdata_timeserie
+from nzlusdb.core.climdataset import climateDS, climdata
 from nzlusdb.suitability.indicators import INDICATORPATH, LoopOverYearsWithPath
 from nzlusdb.utils import write_netcdf
 
@@ -110,10 +109,10 @@ def frost_cold(frost_survival, days_budbreak_to_31dec):
 
 
 @climdata
-def cracking_survival(data, weight, res):
+def cracking_survival(data, weight, tmp_files=True, year_break=None):
     """Cracking survival from Nov 1 to ripening."""
-    data = data.chunk({"realization": 3})
-    if res == "25km":
+
+    def _yearly_cracking_survival(data, weight):
         return indicators.cracking_survival(
             data,
             weight,
@@ -123,30 +122,11 @@ def cracking_survival(data, weight, res):
             date_bounds=("11-01", "06-30"),
         )
 
-    if res == "5km":
-        # loop over years to avoid memory issues
-        years = np.unique(data.time.dt.year.values)
-        out = []
-        for y in years[:-1]:
-            data_yr = data.sel(time=slice(f"{y}-07-01", f"{y + 1}-06-30"))
-            weight_yr = weight.sel(time=slice(f"{y}-07-01", f"{y + 1}-06-30"))
-            ss = indicators.cracking_survival(
-                data_yr,
-                weight_yr,
-                func=lstd.logistic,
-                fparams={"a": -0.1108, "b": 109.9},
-                freq="YS-JUL",
-                date_bounds=("11-01", "06-30"),
-            )
-            fname = INDICATORPATH / f"tmp_craking_survival_{y}_5km.nc"
-            write_netcdf(ss, fname, progressbar=True, verbose=False)
-            out.append(fname)
-
-        fp = out
-        out = xr.open_mfdataset(out, combine="by_coords").load()["cracking_survival"]
-        for f in fp:
-            f.unlink()
-        return out
+    loop = LoopOverYearsWithPath(
+        data, _yearly_cracking_survival, freq="YS-JUL", filename="tmp_cherry_cracking_survival_<YEAR>.nc"
+    )
+    cs = loop(weight=weight, varname="cracking_survival", tmp_files=tmp_files, year_break=year_break)
+    return cs, loop
 
 
 def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
@@ -158,10 +138,6 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
         climDS = climateDS[f"nzlusdb_{res}"]
 
         for scen in climDS.scenario:
-            period = open_climdata_timeserie(
-                climDS, scen, ["tas", "tasmax", "tasmin", "hurs"], ens_kwargs={"calendar": "noleap"}
-            )
-
             # PHENOLOGY
             # Cumulative Difference Sum above 4.5 degC
             fname = f"cherry_cumdiff4.5_daily_{scen}_{climDS.res}.nc"
@@ -380,10 +356,20 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                cs = cracking_survival(
-                    climDS, "hurs", weight=(1 - ripening_prob), period=period, units="", res=climDS.res
+                chunks = {"time": xr.groupers.TimeResampler("YS-JUL")}
+                cs, loop = cracking_survival(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "hurs",
+                    weight=(1 - ripening_prob.chunk(chunks if climDS.res == "5km" else {})),
+                    chunks=chunks,
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(cs, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(cs)
 
 
 if __name__ == "__main__":
