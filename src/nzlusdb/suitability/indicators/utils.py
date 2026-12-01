@@ -45,12 +45,14 @@ class LoopOverYears:
         self.files = []
         self.skipped = []
 
-    def __call__(self, tmp_files=True, year_break=None, *args, **kwds):
+    def __call__(self, varname, tmp_files=True, year_break=None, *args, **kwds):
         """
         Apply the function to each year's data, optionally saving to temporary files.
 
         Parameters
         ----------
+        varname : str
+            The name of the variable in the output dataset.
         tmp_files : bool, optional
             If True, save each year's output to a temporary file. If False, return the concatenated result.
         year_break : int, optional
@@ -75,14 +77,13 @@ class LoopOverYears:
                     out.append(_out)
 
         if tmp_files:
-            out = xr.open_mfdataset(self.files, combine="by_coords").load()
+            out = xr.open_mfdataset(self.files, combine="by_coords")[varname]
         else:
             out = xr.concat(out, dim="time")
         return out
 
-    def cleanup(self, ds):
-        """Close the dataset and remove temporary files."""
-        ds.close()
+    def cleanup(self):
+        """Remove temporary files."""
         for f in self.files + self.skipped:
             if f.exists():
                 f.unlink()
