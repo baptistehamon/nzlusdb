@@ -177,7 +177,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(cumdiff, INDICATORPATH / fname, progressbar=True, verbose=True)
-                # del cumdiff; loop.cleanup()
+                loop.cleanup(cumdiff)
             cumdiff = xr.open_dataarray(INDICATORPATH / fname)
 
             # Budbreak Probability
@@ -257,7 +257,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                 write_netcdf(
                     wght_cumdiff, INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc", progressbar=True, verbose=False
                 )
-                # del wght_cumdiff; loop.cleanup()
+                loop.cleanup(wght_cumdiff)
                 wght_cumdiff = xr.open_dataarray(INDICATORPATH / "tmp_weighted-diffcumsum4.5.nc")
 
                 # compute ripening probability using weighted cumulative difference as input
@@ -308,7 +308,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(ch, INDICATORPATH / fname, progressbar=True, verbose=True)
-                # del ch; loop.cleanup()
+                loop.cleanup(ch)
 
             # Growing Degree Days from Day of Budbreak
             fname = f"cherry_gdd4.5_dbb-0430_annual_{scen}_{climDS.res}.nc"
@@ -328,7 +328,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(gdd_dbb, INDICATORPATH / fname, progressbar=True, verbose=True)
-                # del gdd_dbb; loop.cleanup()
+                loop.cleanup(gdd_dbb)
 
             # Frost Survival during Growth
             fname = f"cherry_frost-survival_opencluster-ripening_annual_{scen}_{climDS.res}.nc"
@@ -349,7 +349,8 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
                     tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(fsg, INDICATORPATH / fname, progressbar=True, verbose=True)
-                # del fsg; loop.cleanup()
+                loop.cleanup(fsg)
+            fsg = xr.open_dataarray(INDICATORPATH / fname)
 
             # Time from Budbreak to 31 Dec
             fname = f"cherry_days-budbreak-to-31dec_annual_{scen}_{climDS.res}.nc"
