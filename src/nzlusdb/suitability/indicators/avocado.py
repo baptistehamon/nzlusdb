@@ -28,7 +28,7 @@ def frost_survival(data, tmp_files=True, year_break=None):
         )
 
     loop = LoopOverYearsWithPath(data, _yearly_fsg, freq="YS-JUL", filename="tmp_avocado_frost_survival_<YEAR>.nc")
-    fsg = loop(tmp_files=tmp_files, year_break=year_break)
+    fsg = loop("frost_survival", tmp_files=tmp_files, year_break=year_break)
     return fsg, loop
 
 
@@ -68,8 +68,9 @@ def compute(resolution):
                     "tasmin",
                     units="",
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(fsg, INDICATORPATH / fname, progressbar=True, verbose=True)
                 loop.cleanup(fsg)
