@@ -34,7 +34,7 @@ def chilling_hours(data, tmp_files=True, year_break=None):
     loop = LoopOverYearsWithPath(
         data, _yearly_chilling_hours, freq="YS-MAY", filename="tmp_blueberry_chill_units_<YEAR>.nc"
     )
-    ch = loop(tmp_files=tmp_files, year_break=year_break)
+    ch = loop("chilling_hours", tmp_files=tmp_files, year_break=year_break)
     return ch, loop
 
 
@@ -52,7 +52,7 @@ def frost_survival(data, tmp_files=True, year_break=None):
         )
 
     loop = LoopOverYearsWithPath(data, _yearly_fsg, freq="YS-JUL", filename="tmp_blueberry_frost_survival_<YEAR>.nc")
-    fsg = loop(tmp_files=tmp_files, year_break=year_break)
+    fsg = loop("frost_survival", tmp_files=tmp_files, year_break=year_break)
     return fsg, loop
 
 
@@ -93,8 +93,9 @@ def compute(resolution):
                     freq="YS-MAY",
                     offset={"months": 2},
                     chunks={"time": xr.groupers.TimeResampler("YS-MAY")},
+                    is_loop=True,
                     # LoopOverYears params
-                    tmp_files=True if climDS.res == "5km" else False,
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(ch, INDICATORPATH / fname, progressbar=True, verbose=True)
                 loop.cleanup(ch)
@@ -111,6 +112,7 @@ def compute(resolution):
                     "tasmin",
                     units="",
                     chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
                     # LoopOverYears params
                     tmp_files=True if climDS.res == "5km" else False,
                 )
