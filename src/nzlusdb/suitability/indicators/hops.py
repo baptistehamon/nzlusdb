@@ -1,7 +1,6 @@
 """Hops suitability climate indicators."""
 
-import argparse
-
+import click
 import xarray as xr
 import xclim
 from xclim.compute.generic import count_occurrences
@@ -80,7 +79,16 @@ def year_with_hot_week(data, tmp_files=True, year_break=None):
     return yhw, loop
 
 
-def compute(resolution="5km"):  # noqa: PLR0915
+@click.command()
+@click.option(
+    "-res",
+    "--resolution",
+    multiple=True,
+    default=("5km", "1km"),
+    type=click.Choice(["5km", "1km"]),
+    show_default=True,
+)
+def compute(resolution):  # noqa: PLR0915
     """Compute and save all hops climate indicators."""
     if isinstance(resolution, str):
         resolution = [resolution]
@@ -92,7 +100,7 @@ def compute(resolution="5km"):  # noqa: PLR0915
             # Total Precip
             fname = f"prcptot_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 prcptot_ds = prcptot(
                     climDS, scen, "pr", units="mm", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -102,7 +110,7 @@ def compute(resolution="5km"):  # noqa: PLR0915
             # Chilling Hours
             fname = f"ch7_0501-0831_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 ch, loop = chilling_hours(
                     # climdata decorator params
@@ -122,7 +130,7 @@ def compute(resolution="5km"):  # noqa: PLR0915
             # Mean Min Temperature
             fname = f"tnm_0815-1015_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 tnm = tn_mean(
                     climDS, scen, "tasmin", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -132,7 +140,7 @@ def compute(resolution="5km"):  # noqa: PLR0915
             # Mean Temperature
             fname = f"tgm_1201-0131_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 tgm = tg_mean(climDS, scen, "tas", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")})
                 write_netcdf(tgm, INDICATORPATH / fname, progressbar=True, verbose=True)
@@ -140,7 +148,7 @@ def compute(resolution="5km"):  # noqa: PLR0915
             # Mean Max Temperature
             fname = f"txm_0201-0315_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 txm = tx_mean(
                     climDS, scen, "tasmax", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -150,7 +158,7 @@ def compute(resolution="5km"):  # noqa: PLR0915
             # Years with Hot Week
             fname = f"years-7days-3txge35_0301-0420_10yr_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 yhw, loop = year_with_hot_week(
                     climDS,
@@ -178,7 +186,4 @@ def compute(resolution="5km"):  # noqa: PLR0915
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compute and save all hops climate indicators.")
-    parser.add_argument("--res", nargs="+", default=["5km", "1km"], help="Resolution(s) to process (e.g. 5km, 1km)")
-    args = parser.parse_args()
-    compute(args.res)
+    compute()
