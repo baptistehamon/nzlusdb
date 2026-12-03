@@ -139,3 +139,26 @@ minimum_relative_humidity = Converter(
     "saturation vapor pressure.",
     compute=idc.minimum_relative_humidity,
 )
+
+hot_weeks = Temp(
+    title="Hot weeks",
+    identifier="hot_weeks",
+    units="weeks",
+    standard_name="weeks_with_days_with_air_temperature_above_threshold",
+    long_name="Number of weeks with more than {period_thresh} where the daily maximum temperature is above {thresh}",
+    description="{freq} number of weeks with more than {period_thresh} where "
+    "the daily maximum temperature is above {thresh}",
+    abstract="Number of weeks where the daily maximum temperature is above a given threshold "
+    "for more than a given number of days.",
+    compute=idc.count_occurrences_in_period,
+    cell_methods="time: sum over days",
+    input={"data": "tasmax"},
+    parameters={
+        "condition": ">",
+        "thresh": {"default": "25 °C"},
+        "period_freq": "7D",
+        "period_condition": ">",
+        "period_thresh": {"default": "3 days"},
+        "freq": {"default": "YS"},
+    },
+)
