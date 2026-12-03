@@ -480,3 +480,47 @@ def cumulative_difference(data: xr.DataArray, condition: Condition, thresh: Quan
     diff.attrs.update(pint2cfattrs(units2pint(data.attrs["units"]), is_difference=True))
     out_units = units2pint(data.attrs["units"]) * units2pint("days")
     return statistics(diff, statistic="cumsum", freq=freq, out_units=out_units, **indexer)
+
+
+@declare_relative_units(thresh="<data>")
+def count_occurrences_in_period(
+    data: xr.DataArray,
+    condition: Condition,
+    thresh: Quantified,
+    period_freq: Freq,
+    period_condition: Condition,
+    period_thresh,  # Quantified, not use to avoid issue when declaring units on top of relative units
+    freq: Freq,
+    **indexer,
+):
+    """
+    Count the number of periods where occurrences meet a threshold.
+
+    Parameters
+    ----------
+    data : xr.DataArray
+        Input data.
+    condition : {">", "<", ">=", "<=", "gt", "lt", "ge", "le"}
+        Logical comparison operator for occurrences. Comparison is done as ``data {condition} thresh``.
+    thresh : Quantified
+        Occurrence threshold value. Should have the same dimensionality as data.
+    period_freq : Freq
+        The frequency defining the periods over which to count occurrences.
+    period_condition : {">", "<", ">=", "<=", "gt", "lt", "ge", "le"}
+        Logical comparison operator for the period count.
+    period_thresh : Quantified
+        Threshold value for the period count. Should have `time` dimensionality.
+    freq : Freq, optional
+        Resampling frequency defining the periods as defined in :ref:`timeseries.resampling`.
+        If None, the time dimension is completely reduced.
+    **indexer : {dim: indexer, }, optional
+        Time attribute and values over which to subset the array. See :py:func:`xclim.core.calendar.select_time`.
+    """
+    # number of occurrences in the period
+    out = count_occurrences(data, condition=condition, thresh=thresh, freq=period_freq, **indexer)
+    # periods where occurrences meet thresholds
+    out = count_occurrences(out, condition=period_condition, thresh=period_thresh, freq=period_freq)
+    # count of periods where occurrences meet thresholds
+    units = out.attrs.get("units", "")
+    out = count_occurrences(out, condition=">", thresh=f"0 {units}", freq=freq)
+    return out
