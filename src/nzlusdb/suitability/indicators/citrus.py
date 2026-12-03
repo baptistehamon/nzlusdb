@@ -4,11 +4,12 @@ import argparse
 
 import xarray as xr
 import xclim
-from xclim.compute.generic import compare, count_occurrences
+from xclim.compute.generic import count_occurrences
 from xclim.indicators import atmos
 
-from nzlusdb.core.climdataset import climateDS, climdata, open_climdata_timeserie
-from nzlusdb.suitability.indicators import INDICATORPATH
+from nzlusdb.core import indicators
+from nzlusdb.core.climdataset import climateDS, climdata
+from nzlusdb.suitability.indicators import INDICATORPATH, LoopOverYearsWithPath
 from nzlusdb.utils import write_netcdf
 
 xclim.set_options(as_dataset=False)
@@ -18,56 +19,45 @@ xclim.set_options(as_dataset=False)
 @climdata
 def prcptot(data):
     """Total annual precipitation."""
+    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.precip_accumulation(data, freq="YS-JUL")
 
 
 @climdata
 def tn_mean(data):
     """Mean minimum temperature between Aug 15 and Oct 15."""
+    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.tn_mean(data, freq="YS-JUL", date_bounds=("08-15", "10-15"))
 
 
 @climdata
 def tg_mean(data):
     """Mean annual temperature between Sep 15 and Nov 15."""
+    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.tg_mean(data, freq="YS-JUL", date_bounds=("09-15", "11-15"))
 
 
 @climdata
 def tx_mean(data):
     """Mean maximum temperature between Jan 1 and Feb 15."""
+    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.tx_mean(data, freq="YS-JUL", date_bounds=("01-01", "02-15"))
 
 
 @climdata
-def year_with_hot_week(data, res):
+def year_with_hot_week(data, tmp_files=True, year_break=None):
     """Number of years with at least one hot week (3 days over 35C in a 7-day period) between Dec 1 and Feb 28."""
 
-    def _year_with_hot_week(data):
-        hd = atmos.hot_days(data, thresh="35 degC", freq="7D", date_bounds=("12-01", "02-28"))
-        out = compare(hd, ">=", 3).assign_attrs(units="")
-        out = count_occurrences(out, condition=">", thresh="0", freq="YS-JUL")
-        out = count_occurrences(out, condition=">", thresh="1 week", freq="YS-JUL")
-        out = out.rename("year_with_hot_week")
-        return out.where(data.isel(time=0).notnull())
+    def _yearly_yhw(data):
+        return indicators.hot_weeks(
+            data, thresh="35 degC", period_thresh="2 days", freq="YS-JUL", date_bounds=("12-01", "02-28")
+        ).astype("float32")
 
-    if res == "25km":
-        return _year_with_hot_week(data)
-
-    if res == "5km":
-        out = []
-        for m in data.realization.values:
-            _data = data.sel(realization=m).expand_dims("realization")
-            yhw = _year_with_hot_week(_data)
-            fname = INDICATORPATH / f"tmp_hot-week-{m}.nc"
-            write_netcdf(yhw, fname, progressbar=True, verbose=True)
-            out.append(fname)
-
-        fp = out
-        out = xr.open_mfdataset(fp, combine="by_coords").load()["year_with_hot_week"]
-        for f in fp:
-            f.unlink()
-        return out
+    loop = LoopOverYearsWithPath(data, _yearly_yhw, freq="YS-JUL", filename="tmp_citrus_hot-week_<YEAR>.nc")
+    yhw = loop("hot_weeks", tmp_files=tmp_files, year_break=year_break)
+    yhw = count_occurrences(yhw, condition=">", thresh="0 years", freq="YS-JUL").rename("years_with_hot_week")
+    yhw = yhw.where(data.isel(time=0).notnull()).astype("float32")
+    return yhw, loop
 
 
 def compute(resolution="5km"):
@@ -79,16 +69,14 @@ def compute(resolution="5km"):
         climDS = climateDS[f"nzlusdb_{res}"]
 
         for scen in climDS.scenario:
-            period = open_climdata_timeserie(
-                climDS, scen, ["pr", "tas", "tasmax", "tasmin"], ens_kwargs={"calendar": "noleap"}
-            )
-
             # Total Precip
             fname = f"prcptot_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                prcptot_ds = prcptot(climDS, "pr", period=period, units="mm")
+                prcptot_ds = prcptot(
+                    climDS, scen, "pr", units="mm", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
+                )
                 write_netcdf(prcptot_ds, INDICATORPATH / fname, progressbar=True, verbose=True)
 
             # Mean Min Temperature
@@ -96,7 +84,9 @@ def compute(resolution="5km"):
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                tnm = tn_mean(climDS, "tasmin", period=period, units="degC", freq="YS-JUL")
+                tnm = tn_mean(
+                    climDS, scen, "tasmin", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
+                )
                 write_netcdf(tnm, INDICATORPATH / fname, progressbar=True, verbose=True)
 
             # Mean Annual Temperature
@@ -104,7 +94,7 @@ def compute(resolution="5km"):
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                tgm = tg_mean(climDS, "tas", period=period, units="degC")
+                tgm = tg_mean(climDS, scen, "tas", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")})
                 write_netcdf(tgm, INDICATORPATH / fname, progressbar=True, verbose=True)
 
             # Mean Max Temperature
@@ -112,7 +102,9 @@ def compute(resolution="5km"):
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                txm = tx_mean(climDS, "tasmax", period=period, units="degC")
+                txm = tx_mean(
+                    climDS, scen, "tasmax", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
+                )
                 write_netcdf(txm, INDICATORPATH / fname, progressbar=True, verbose=True)
 
             # Years with Hot Week
@@ -120,20 +112,29 @@ def compute(resolution="5km"):
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                yhw = year_with_hot_week(climDS, "tasmax", period=period, freq="YS-JUL", res=climDS.res)
-                # work around to handle historical and projection transition for rolling sum
+                yhw, loop = year_with_hot_week(
+                    climDS,
+                    scen,
+                    "tasmax",
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
+                )
+
+                # workaround to handle historical and projection transition for rolling sum
                 if scen == "historical":
-                    yhw.to_netcdf(INDICATORPATH / "tmp_hot-week.nc")
+                    yhw.to_netcdf(INDICATORPATH / "tmp_citrus_hot-week_hist.nc")
                 else:
-                    hist = xr.open_dataarray(INDICATORPATH / "tmp_hot-week.nc")
-                    hist = hist.isel(time=slice(-9, None))
+                    hist = xr.open_dataarray(INDICATORPATH / "tmp_citrus_hot-week_hist.nc")
+                    hist = hist.isel(time=slice(-9, None))  # get last 9 years of hist data for rolling sum
                     projtime = yhw.time.values
                     yhw = xr.concat([hist, yhw], dim="time")
                 yhw = yhw.chunk({"time": -1}).rolling(time=10).sum()  # 10-yr rolling sum
-
                 if scen != "historical":
                     yhw = yhw.sel(time=projtime)
                 write_netcdf(yhw, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(yhw)
 
 
 if __name__ == "__main__":
