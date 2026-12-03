@@ -18,28 +18,24 @@ xclim.set_options(as_dataset=False)
 @climdata
 def prcptot(data):
     """Total annual precipitation."""
-    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.precip_accumulation(data, freq="YS-JUL")
 
 
 @climdata
 def tn_mean(data):
     """Mean minimum temperature between Aug 15 and Oct 15."""
-    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.tn_mean(data, freq="YS-JUL", date_bounds=("08-15", "10-15"))
 
 
 @climdata
 def tg_mean(data):
     """Mean annual temperature between Sep 15 and Nov 15."""
-    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.tg_mean(data, freq="YS-JUL", date_bounds=("09-15", "11-15"))
 
 
 @climdata
 def tx_mean(data):
     """Mean maximum temperature between Jan 1 and Feb 15."""
-    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.tx_mean(data, freq="YS-JUL", date_bounds=("01-01", "02-15"))
 
 
