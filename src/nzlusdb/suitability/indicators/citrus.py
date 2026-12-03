@@ -1,7 +1,6 @@
 """Citrus suitability climate indicators."""
 
-import argparse
-
+import click
 import xarray as xr
 import xclim
 from xclim.compute.generic import count_occurrences
@@ -60,7 +59,16 @@ def year_with_hot_week(data, tmp_files=True, year_break=None):
     return yhw, loop
 
 
-def compute(resolution="5km"):
+@click.command()
+@click.option(
+    "-res",
+    "--resolution",
+    multiple=True,
+    default=("5km", "1km"),
+    type=click.Choice(["5km", "1km"]),
+    show_default=True,
+)
+def compute(resolution):
     """Compute and save all citrus climate indicators."""
     if isinstance(resolution, str):
         resolution = [resolution]
@@ -72,7 +80,7 @@ def compute(resolution="5km"):
             # Total Precip
             fname = f"prcptot_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 prcptot_ds = prcptot(
                     climDS, scen, "pr", units="mm", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -82,7 +90,7 @@ def compute(resolution="5km"):
             # Mean Min Temperature
             fname = f"tnm_0815-1015_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 tnm = tn_mean(
                     climDS, scen, "tasmin", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -92,7 +100,7 @@ def compute(resolution="5km"):
             # Mean Annual Temperature
             fname = f"tgm_0915-1115_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 tgm = tg_mean(climDS, scen, "tas", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")})
                 write_netcdf(tgm, INDICATORPATH / fname, progressbar=True, verbose=True)
@@ -100,7 +108,7 @@ def compute(resolution="5km"):
             # Mean Max Temperature
             fname = f"txm_0101-0215_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 txm = tx_mean(
                     climDS, scen, "tasmax", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -110,7 +118,7 @@ def compute(resolution="5km"):
             # Years with Hot Week
             fname = f"years-7days-3txge35_1201-0228_10yr_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 yhw, loop = year_with_hot_week(
                     climDS,
@@ -138,7 +146,4 @@ def compute(resolution="5km"):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compute and save all citrus climate indicators.")
-    parser.add_argument("--res", nargs="+", default=["5km", "1km"], help="Resolution(s) to process (e.g. 5km, 1km)")
-    args = parser.parse_args()
-    compute(args.res)
+    compute()
