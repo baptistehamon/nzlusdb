@@ -10,8 +10,8 @@ from xclim.core.calendar import select_time
 from xclim.indicators import atmos
 
 from nzlusdb.core import indicators
-from nzlusdb.core.climdataset import climateDS, climdata, open_climdata_timeserie
-from nzlusdb.suitability.indicators import INDICATORPATH
+from nzlusdb.core.climdataset import climateDS, climdata
+from nzlusdb.suitability.indicators import INDICATORPATH, LoopOverYearsWithPath
 from nzlusdb.utils import downweight_season, write_netcdf
 
 xclim.set_options(as_dataset=False)
@@ -37,13 +37,12 @@ def growing_degree_days(data):
 
 
 @climdata
-def frost_survival(data, dbb, res):
+def frost_survival(data, dbb, tmp_files=True, year_break=None):
     """Frost survival during growing period (Aug 13 to Jun 30)."""
 
     def _downweight(data, start, end):
-        weights = select_time(xr.where(data.notnull(), 1, np.nan), doy_bounds=(225, 181))
+        weights = select_time(xr.where(data.notnull(), 1, np.nan), doy_bounds=(224, 181)).astype("float32")
         weights = weights.rename("weight")
-        weights["time"] = weights.indexes["time"].to_datetimeindex()
         weights = xr.where(weights.time.dt.dayofyear == 74, 0.5, weights)  # noqa: PLR2004
         weights = downweight_season(
             weights,
@@ -51,54 +50,29 @@ def frost_survival(data, dbb, res):
             {"start": (start, end), "end": (74, 181)},
             values=0,
             interp_method="linear",
-            include_bounds=((True, False), (False, False)),
         )
         return weights
 
-    if res == "25km":
-        data = data.chunk({"realization": 3})
+    def _yearly_fsg(data, dbb):
         weights = _downweight(data, 225, dbb)
-        weights["time"] = data["time"]
         return indicators.frost_survival(
             data,
             weights,
             func=lstd.vetharaniam2022_eq3,
             fparams={"a": 1, "b": -2},
             freq="YS-JUL",
-            doy_bounds=(dbb, 181),
+            doy_bounds=(225, 181),
         )
 
-    if res == "5km":
-        # loop over years to avoid memory issues
-        years = np.unique(data.time.dt.year.values)
-        out = []
-        for y in years[:-1]:
-            data_yr = data.sel(time=slice(f"{y}-07-01", f"{y + 1}-06-30"))
-            dbb_yr = dbb.sel(time=f"{y}-07-01")
-            weights = _downweight(data_yr, 225, dbb_yr)
-            weights["time"] = data_yr["time"]
-            fs = indicators.frost_survival(
-                data_yr,
-                weights,
-                func=lstd.vetharaniam2022_eq3,
-                fparams={"a": 1, "b": -2},
-                freq="YS-JUL",
-                doy_bounds=(dbb_yr, 181),
-            )
-            fname = INDICATORPATH / f"tmp_frost_survival_{y}_5km.nc"
-            write_netcdf(fs, fname, progressbar=True, verbose=False)
-            out.append(fname)
-
-        fp = out
-        out = xr.open_mfdataset(out, combine="by_coords").load()["frost_survival"]
-        for f in fp:
-            f.unlink()
-        return out
+    loop = LoopOverYearsWithPath(data, _yearly_fsg, freq="YS-JUL", filename="tmp_kiwifruit_frost_survival_<YEAR>.nc")
+    fsg = loop(dbb=dbb, varname="frost_survival", tmp_files=tmp_files, year_break=year_break)
+    return fsg, loop
 
 
 @climdata
 def tn_min(data):
     """Minimum annual temperature."""
+    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.tn_min(data, freq="YS-JUL")
 
 
@@ -111,14 +85,20 @@ def compute(resolution="5km"):
         climDS = climateDS[f"nzlusdb_{res}"]
 
         for scen in climDS.scenario:
-            period = open_climdata_timeserie(climDS, scen, ["tas", "tasmin"], ens_kwargs={"calendar": "noleap"})
-
             # Day of budbreak
             fname = f"kiwifruit_day_budbreak_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                dbb = day_budbreak(climDS, "tas", period=period, units="", freq="YS-MAY", offset={"months": 2})
+                dbb = day_budbreak(
+                    climDS,
+                    scen,
+                    "tas",
+                    units="",
+                    freq="YS-MAY",
+                    offset={"months": 2},
+                    chunks={"time": xr.groupers.TimeResampler("YS-MAY")},
+                )
                 write_netcdf(dbb, INDICATORPATH / fname, progressbar=True, verbose=True)
             dbb = xr.open_dataarray(INDICATORPATH / fname)
 
@@ -127,7 +107,15 @@ def compute(resolution="5km"):
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                tgm = tg_mean(climDS, "tas", period=period, units="degC", freq="YS-MAY", offset={"months": 2})
+                tgm = tg_mean(
+                    climDS,
+                    scen,
+                    "tas",
+                    units="degC",
+                    freq="YS-MAY",
+                    offset={"months": 2},
+                    chunks={"time": xr.groupers.TimeResampler("YS-MAY")},
+                )
                 write_netcdf(tgm, INDICATORPATH / fname, progressbar=True, verbose=True)
 
             # Growing Degree Days
@@ -135,7 +123,9 @@ def compute(resolution="5km"):
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                gdd = growing_degree_days(climDS, "tas", period=period, units="degC d")
+                gdd = growing_degree_days(
+                    climDS, scen, "tas", units="degC d", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
+                )
                 write_netcdf(gdd, INDICATORPATH / fname, progressbar=True, verbose=True)
 
             # Frost Survival during Growth
@@ -143,15 +133,27 @@ def compute(resolution="5km"):
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                fsg = frost_survival(climDS, "tasmin", dbb=dbb, period=period, units="", res=climDS.res)
+                fsg, loop = frost_survival(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tasmin",
+                    dbb=dbb,
+                    units="",
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
+                )
                 write_netcdf(fsg, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(fsg)
 
             # Minimum Temperature
             fname = f"tnn_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                tnm = tn_min(climDS, "tasmin", period=period, units="degC", freq="YS-JUL")
+                tnm = tn_min(climDS, scen, "tasmin", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")})
                 write_netcdf(tnm, INDICATORPATH / fname, progressbar=True, verbose=True)
 
 
