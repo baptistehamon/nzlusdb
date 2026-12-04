@@ -84,7 +84,7 @@ def tn_min(data):
     type=click.Choice(["5km", "1km"]),
     show_default=True,
 )
-def compute(resolution="5km"):
+def compute(resolution):
     """Compute and save all kiwifruit climate indicators."""
     if isinstance(resolution, str):
         resolution = [resolution]
