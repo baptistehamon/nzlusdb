@@ -1,7 +1,6 @@
 """Kiwifruit suitability climate indicators."""
 
-import argparse
-
+import click
 import lsapy.standardize as lstd
 import numpy as np
 import xarray as xr
@@ -76,6 +75,15 @@ def tn_min(data):
     return atmos.tn_min(data, freq="YS-JUL")
 
 
+@click.command()
+@click.option(
+    "-res",
+    "--resolution",
+    multiple=True,
+    default=("5km", "1km"),
+    type=click.Choice(["5km", "1km"]),
+    show_default=True,
+)
 def compute(resolution="5km"):
     """Compute and save all kiwifruit climate indicators."""
     if isinstance(resolution, str):
@@ -88,7 +96,7 @@ def compute(resolution="5km"):
             # Day of budbreak
             fname = f"kiwifruit_day_budbreak_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 dbb = day_budbreak(
                     climDS,
@@ -105,7 +113,7 @@ def compute(resolution="5km"):
             # Mean Temperature
             fname = f"tgm_0501-0731_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 tgm = tg_mean(
                     climDS,
@@ -121,7 +129,7 @@ def compute(resolution="5km"):
             # Growing Degree Days
             fname = f"gdd10_1001-0430_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 gdd = growing_degree_days(
                     climDS, scen, "tas", units="degC d", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -131,7 +139,7 @@ def compute(resolution="5km"):
             # Frost Survival during Growth
             fname = f"kiwifruit_frost_survival_225-181_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 fsg, loop = frost_survival(
                     # climdata decorator params
@@ -151,14 +159,11 @@ def compute(resolution="5km"):
             # Minimum Temperature
             fname = f"tnn_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 tnm = tn_min(climDS, scen, "tasmin", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")})
                 write_netcdf(tnm, INDICATORPATH / fname, progressbar=True, verbose=True)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compute and save all kiwifruit climate indicators.")
-    parser.add_argument("--res", nargs="+", default=["5km", "1km"], help="Resolution(s) to process (e.g. 5km, 1km)")
-    args = parser.parse_args()
-    compute(args.res)
+    compute()
