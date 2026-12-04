@@ -1,7 +1,6 @@
 """Manuka suitability climate indicators."""
 
-import argparse
-
+import click
 import xarray as xr
 import xclim
 from xclim.indicators import atmos
@@ -28,7 +27,16 @@ def tn_mean(data):
     return atmos.tn_mean(data, freq="YS-JUN", date_bounds=("06-22", "09-22"))
 
 
-def compute(resolution="5km"):
+@click.command()
+@click.option(
+    "-res",
+    "--resolution",
+    multiple=True,
+    default=("5km", "1km"),
+    type=click.Choice(["5km", "1km"]),
+    show_default=True,
+)
+def compute(resolution):
     """Compute and save all manuka climate indicators."""
     if isinstance(resolution, str):
         resolution = [resolution]
@@ -40,7 +48,7 @@ def compute(resolution="5km"):
             # Mean Max Temperature
             fname = f"txm_1015-0131_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 txm = tx_mean(
                     climDS, scen, "tasmax", units="degC", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -50,7 +58,7 @@ def compute(resolution="5km"):
             # Mean Min Temperature
             fname = f"tnm_0622-0922_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 tnm = tn_mean(
                     climDS,
@@ -65,7 +73,4 @@ def compute(resolution="5km"):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compute and save all manuka climate indicators.")
-    parser.add_argument("--res", nargs="+", default=["5km", "1km"], help="Resolution(s) to process (e.g. 5km, 1km)")
-    args = parser.parse_args()
-    compute(args.res)
+    compute()
