@@ -152,7 +152,7 @@ def compute(resolution):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 click.echo(f"{fname} exists, skipping...")
             else:
-                chunks = {"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else {}
+                chunks = {"time": xr.groupers.TimeResampler("YS-JUL"), "realization": 2} if climDS.res == "5km" else {}
                 cumdiff, loop = daily_cumulative_difference(
                     # climdata decorator params
                     climDS,
@@ -230,14 +230,15 @@ def compute(resolution):  # noqa: PLR0912, PLR0914, PLR0915
                 click.echo(f"{fname} exists, skipping...")
             else:
                 # compute weighted cumulative difference above 4.5 degC using open-cluster probability as weights
+                chunks = {"time": xr.groupers.TimeResampler("YS-JUL"), "realization": 2} if climDS.res == "5km" else {}
                 wght_cumdiff, loop = daily_cumulative_difference(
                     # climdata decorator params
                     climDS,
                     scen,
                     "tas",
-                    weights=dbb_prob,
+                    weights=dbb_prob.chunk(chunks),
                     units="degC d",
-                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else {},
+                    chunks=chunks,
                     is_loop=True,
                     convert_calendar=False,
                     # LoopOverYears params
@@ -254,7 +255,7 @@ def compute(resolution):  # noqa: PLR0912, PLR0914, PLR0915
                 ripening_prob = (
                     xr.apply_ufunc(
                         lstd.vetharaniam2022_eq5,
-                        wght_cumdiff.chunk({"latitude": 130, "realization": 1} if climDS.res == "5km" else {}),
+                        wght_cumdiff.chunk(chunks),
                         kwargs={"a": -0.8482, "b": 839.1},
                         dask="parallelized",
                         output_dtypes="float32",
@@ -270,7 +271,7 @@ def compute(resolution):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 click.echo(f"{fname} exists, skipping...")
             else:
-                chunks = {"latitude": 130, "realization": 1} if climDS.res == "5km" else {}
+                chunks = {"time": xr.groupers.TimeResampler("YS-JUL"), "realization": 2} if climDS.res == "5km" else {}
                 oc_to_ripening_prob = (
                     (oc_prob.chunk(chunks) * (1 - ripening_prob.chunk(chunks)))
                     .rename("open_cluster_to_ripening_probability")
