@@ -307,11 +307,7 @@ def hot_days_frequency(
 
 
 @declare_units(tas="[temperature]", thresh="[temperature]")
-def cold_days(
-    tas: xr.DataArray,
-    thresh: Quantified = "10 degC",
-    freq: str = "YS",
-) -> xr.DataArray:
+def cold_days(tas: xr.DataArray, thresh: Quantified = "10 degC", freq: str = "YS", **indexer) -> xr.DataArray:
     r"""
     Cold days index.
 
@@ -325,15 +321,15 @@ def cold_days(
         Cooling temperature.
     freq : str
         Resampling frequency.
+    **indexer : {dim: indexer, }, optional
+        Time attribute and values over which to subset the array. See :py:func:`xclim.core.calendar.select_time`.
 
     Returns
     -------
     xr.DataArray, [time]
         Cold days index.
     """
-    frz = convert_units_to(thresh, tas)
-    out = count_occurrences(tas, "<", frz, freq)
-    return to_agg_units(out, tas, "count", deffreq="D")
+    return count_occurrences(tas, condition="<", thresh=thresh, freq=freq, **indexer)
 
 
 @declare_units(tas="[temperature]", thresh="[temperature]")
@@ -342,6 +338,7 @@ def cold_days_frequency(
     bounds: tuple[xr.DataArray, xr.DataArray],
     thresh: Quantified = "0 degC",
     freq: str = "YS",
+    **indexer,
 ):
     """
     Frequency of cold days over a period.
@@ -356,13 +353,15 @@ def cold_days_frequency(
         Resampling frequency. Default is "YS".
     bounds : tuple[xr.DataArray, xr.DataArray]
         Start and end day of year bounds to compute the frequency over.
+    **indexer : {dim: indexer, }, optional
+        Time attribute and values over which to subset the array. See :py:func:`xclim.core.calendar.select_time`.
 
     Returns
     -------
     xr.DataArray
         Frequency of frost days over the specified period, in percentage.
     """
-    cd = cold_days(tas, thresh=thresh, freq=freq)
+    cd = count_occurrences(tas, condition="<", thresh=thresh, freq=freq, **indexer)
     period_length = doy_to_days_since(bounds[1]).fillna(365) - doy_to_days_since(bounds[0]).fillna(0) + 1
     return (cd / period_length * 100).clip(min=0, max=100).assign_attrs(units="%")
 
