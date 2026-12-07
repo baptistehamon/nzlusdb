@@ -43,7 +43,7 @@ def emergence(data, tmp_files=True, year_break=None):
             params=PHENO_PARAMS,
             cycle_start="11-01",
             freq="YS-NOV",
-        )
+        ).astype("float32")
 
     data = _rename_latlon(data)
     loop = LoopOverYearsWithPath(data, _compute_emergence, freq="YS-NOV", filename="tmp_maizeearly_emergence_<YEAR>.nc")
@@ -63,7 +63,7 @@ def stem_elongation(data, s1, tmp_files=True, year_break=None):
             cycle_start="11-01",
             start_from=s1,
             freq="YS-NOV",
-        )
+        ).astype("float32")
 
     data = _rename_latlon(data)
     loop = LoopOverYearsWithPath(
@@ -85,7 +85,7 @@ def meiosis(data, s2, tmp_files=True, year_break=None):
             cycle_start="11-01",
             start_from=s2,
             freq="YS-NOV",
-        )
+        ).astype("float32")
 
     data = _rename_latlon(data)
     loop = LoopOverYearsWithPath(data, _compute_meiosis, freq="YS-NOV", filename="tmp_maizeearly_meiosis_<YEAR>.nc")
@@ -105,7 +105,7 @@ def anthesis(data, s3, tmp_files=True, year_break=None):
             cycle_start="11-01",
             start_from=s3,
             freq="YS-NOV",
-        )
+        ).astype("float32")
 
     data = _rename_latlon(data)
     loop = LoopOverYearsWithPath(data, _compute_anthesis, freq="YS-NOV", filename="tmp_maizeearly_anthesis_<YEAR>.nc")
@@ -125,7 +125,7 @@ def dry_matter_32pct(data, s4, tmp_files=True, year_break=None):
             cycle_start="11-01",
             start_from=s4,
             freq="YS-NOV",
-        )
+        ).astype("float32")
 
     data = _rename_latlon(data)
     loop = LoopOverYearsWithPath(
@@ -146,7 +146,7 @@ def maturity(data, s5, tmp_files=True, year_break=None):
             s6,
             xr.where(data.isel(time=0).notnull(), 304, np.nan),
             keep_attrs=True,
-        )
+        ).astype(s6.dtype)
 
     def _compute_maturity(data, s5):
         return pn.phenological_stage(
@@ -156,7 +156,7 @@ def maturity(data, s5, tmp_files=True, year_break=None):
             cycle_start="11-01",
             start_from=s5,
             freq="YS-NOV",
-        )
+        ).astype("float32")
 
     data = _rename_latlon(data)
     loop = LoopOverYearsWithPath(data, _compute_maturity, freq="YS-NOV", filename="tmp_maizeearly_maturity_<YEAR>.nc")
