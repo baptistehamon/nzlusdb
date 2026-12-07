@@ -97,7 +97,7 @@ hot_days_frequency = TempWithIndexing(
     compute=idc.hot_days_frequency,
 )
 
-cold_days = TempWithIndexing(
+cold_days = Temp(
     title="Cold days",
     identifier="cold_days",
     units="days",
@@ -109,7 +109,7 @@ cold_days = TempWithIndexing(
     compute=idc.cold_days,
 )
 
-cold_days_frequency = TempWithIndexing(
+cold_days_frequency = Temp(
     title="Cold days frequency",
     identifier="cold_days_frequency",
     units="%",
