@@ -1,7 +1,6 @@
 """Pinot noir suitability climate indicators."""
 
-import argparse
-
+import click
 import lsapy.standardize as lstd
 import xarray as xr
 import xclim
@@ -132,7 +131,16 @@ def prcptot(data):
     return indicators.precip_accumulation(data, freq="YS-JUL", date_bounds=("03-01", "04-30"))
 
 
-def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
+@click.command()
+@click.option(
+    "-res",
+    "--resolution",
+    multiple=True,
+    default=("5km", "1km"),
+    type=click.Choice(["5km", "1km"]),
+    show_default=True,
+)
+def compute(resolution):  # noqa: PLR0912, PLR0914, PLR0915
     """Compute and save all Pinot noir climate indicators."""
     if isinstance(resolution, str):
         resolution = [resolution]
@@ -145,7 +153,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Day of Budbreak
             fname = f"pinotnoir_day-budbreak_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 dbb = day_budbreak(
                     climDS,
@@ -159,7 +167,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Day of Flowering
             fname = f"pinotnoir_flowering_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 flow = flowering(
                     climDS,
@@ -173,7 +181,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Day of Veraison
             fname = f"pinotnoir_veraison_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 ver = veraison(
                     climDS,
@@ -187,7 +195,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Day of Ripeness
             fname = f"pinotnoir_ripeness_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 rip = ripeness(
                     climDS,
@@ -202,7 +210,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Chilling Hours
             fname = f"0ch7_0601-0831_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 ch, loop = chilling_hours(
                     # climdata decorator params
@@ -222,7 +230,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Frost Survival from Budbreak to 31 Dec
             fname = f"pinotnoir_frost-survival_budbreak-veraison_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 fs, loop = frost_survival(
                     # climdata decorator params
@@ -243,7 +251,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Heat Survival from Veraison to Ripeness
             fname = f"pinotnoir_heat-survival_veraison-ripeness_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 hs, loop = heat_survival(
                     # climdata decorator params
@@ -264,7 +272,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Total Precipitation Mar-Apr
             fname = f"prcptot_0301-0430_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 prcptot_ds = prcptot(
                     climDS, scen, "pr", units="mm", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -273,7 +281,4 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compute and save all Pinot noir climate indicators.")
-    parser.add_argument("--res", nargs="+", default=["5km", "1km"], help="Resolution(s) to process (e.g. 5km, 1km)")
-    args = parser.parse_args()
-    compute(args.res)
+    compute()
