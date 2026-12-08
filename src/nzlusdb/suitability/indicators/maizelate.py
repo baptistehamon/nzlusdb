@@ -1,7 +1,6 @@
 """Late maize (volga) suitability climate indicators."""
 
-import argparse
-
+import click
 import numpy as np
 import pynar as pn
 import xarray as xr
@@ -225,7 +224,16 @@ def harvest_cold_days(data, s4, s6, tmp_files=True, year_break=None):
     return tnle10, loop
 
 
-def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
+@click.command()
+@click.option(
+    "-res",
+    "--resolution",
+    multiple=True,
+    default=("5km", "1km"),
+    type=click.Choice(["5km", "1km"]),
+    show_default=True,
+)
+def compute(resolution):  # noqa: PLR0912, PLR0914, PLR0915
     """Compute and save all late maize climate indicators."""
     if isinstance(resolution, str):
         resolution = [resolution]
@@ -238,7 +246,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Emergence
             fname = f"maizelate_emergence_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s1, loop = emergence(
                     # climdata decorator params
@@ -259,7 +267,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Stem Elongation
             fname = f"maizelate_stem-elongation_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s2, loop = stem_elongation(
                     # climdata decorator params
@@ -282,7 +290,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Meiosis
             fname = f"maizelate_meiosis_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s3, loop = meiosis(
                     # climdata decorator params
@@ -304,7 +312,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Anthesis
             fname = f"maizelate_anthesis_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s4, loop = anthesis(
                     # climdata decorator params
@@ -326,7 +334,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Dry Matter 32%
             fname = f"maizelate_dry-matter-32pct_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s5, loop = dry_matter_32pct(
                     # climdata decorator params
@@ -348,7 +356,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Maturity
             fname = f"maizelate_maturity_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s6, loop = maturity(
                     # climdata decorator params
@@ -371,7 +379,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Total Precipitation
             fname = f"prcptot_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 prcptot_ds = prcptot(
                     climDS, scen, "pr", units="mm", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -381,7 +389,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Growth Frost Days
             fname = f"maizelate_fdm6_emergence-stemelongation_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 fdm6, loop = growth_frost_days(
                     # climdata decorator params
@@ -403,7 +411,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Flowering Heat Days
             fname = f"maizelate_txge35freq_30anthesis-anthesis30_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 txge35, loop = flowering_heat_days(
                     # climdata decorator params
@@ -424,7 +432,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Harvest Cold Days
             fname = f"maizelate_tnle10freq_anthesis-maturity_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 tnle10, loop = harvest_cold_days(
                     # climdata decorator params
@@ -445,7 +453,4 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compute and save all late maize climate indicators")
-    parser.add_argument("--res", nargs="+", default=["5km", "1km"], help="Resolution(s) to process (e.g. 5km, 1km)")
-    args = parser.parse_args()
-    compute(args.res)
+    compute()
