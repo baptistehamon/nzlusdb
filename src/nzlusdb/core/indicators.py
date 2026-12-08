@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from xclim.indicators.atmos._precip import DailyPrecipNoResample
+import xclim.compute as xcc
+from xclim.indicators.atmos._precip import DailyPrecipNoResample, PrecipWithIndexing
 from xclim.indicators.atmos._temperature import Temp, TempHourlyWithIndexing, TempWithIndexing
 from xclim.indicators.convert._conversion import Converter
 
@@ -161,4 +162,17 @@ hot_weeks = Temp(
         "period_thresh": {"default": "3 days"},
         "freq": {"default": "YS"},
     },
+)
+
+precip_accumulation = PrecipWithIndexing(
+    title="Total accumulated precipitation (solid and liquid)",
+    identifier="prcptot",
+    units="mm",
+    standard_name="lwe_thickness_of_precipitation_amount",
+    long_name="Total accumulated precipitation",
+    description="{freq} total precipitation.",
+    abstract="Total accumulated precipitation.",
+    cell_methods="time: sum over days",
+    compute=xcc.precip_accumulation,
+    parameters={"tas": None, "phase": None, "thresh": None},
 )
