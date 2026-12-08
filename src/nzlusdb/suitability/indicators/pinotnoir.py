@@ -81,14 +81,14 @@ def chilling_hours(data, tmp_files=True, year_break=None):
         # keep only relevant time period to compute hourly temperature
         data = select_time(data, date_bounds=("06-01", "08-31"), drop=True)
         tas = make_hourly_temperature(data["tasmin"], data["tasmax"]).astype("float32")
-        return indicators.chilling_hours(tas, high="7 degC", date_bounds=("06-01", "08-31"), freq="YS-JUN").astype(
-            "float32"
-        )
+        return indicators.chilling_hours(
+            tas, low="0 degC", high="7 degC", date_bounds=("06-01", "08-31"), freq="YS-JUN"
+        ).astype("float32")
 
     # rename lat/lon if needed for 5km data
     data = data.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in data.coords else data
     loop = LoopOverYearsWithPath(
-        data, _yearly_chilling_hours, freq="YS-JUN", filename="tmp_pinotnoir_chill_units_<YEAR>.nc"
+        data, _yearly_chilling_hours, freq="YS-JUN", filename="tmp_pinotnoir_chilling_hours_<YEAR>.nc"
     )
     ch = loop("chilling_hours", tmp_files=tmp_files, year_break=year_break)
     return ch, loop
@@ -127,7 +127,6 @@ def heat_survival(data, veraison, ripeness, tmp_files=True, year_break=None):
 @climdata
 def prcptot(data):
     """Total precipitation between Mar 1 and Apr 30."""
-    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return indicators.precip_accumulation(data, freq="YS-JUL", date_bounds=("03-01", "04-30"))
 
 
