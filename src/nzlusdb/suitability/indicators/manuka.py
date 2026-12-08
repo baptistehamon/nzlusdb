@@ -16,14 +16,12 @@ xclim.set_options(as_dataset=False)
 @climdata
 def tx_mean(data):
     """Mean maximum temperature between Oct 15 and Jan 31."""
-    data = data.sel(time=slice("1960-07-01", "1962-06-30"))
     return atmos.tx_mean(data, freq="YS-JUL", date_bounds=("10-15", "01-31"))
 
 
 @climdata
 def tn_mean(data):
     """Mean minimum temperature between Jun 22 and Sep 22."""
-    data = data.sel(time=slice("1960-06-01", "1962-05-31"))
     return atmos.tn_mean(data, freq="YS-JUN", date_bounds=("06-22", "09-22"))
 
 
@@ -67,7 +65,7 @@ def compute(resolution):
                     units="degC",
                     freq="YS-JUN",
                     offset={"months": 1},
-                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")},
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUN")},
                 )
                 write_netcdf(tnm, INDICATORPATH / fname, progressbar=True, verbose=True)
 
