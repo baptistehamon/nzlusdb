@@ -25,11 +25,11 @@ def day_budbreak(data):
         data,
         thresh="10 degC",
         sum_thresh="57 K days",
-        op=">=",
+        condition=">=",
         after_date="07-01",
         never_reached="06-30",
         freq="YS-JUL",
-    )
+    ).astype("float32")
 
 
 @climdata
@@ -39,11 +39,11 @@ def flowering(data):
         data,
         thresh="0 degC",
         sum_thresh="1219 K days",
-        op=">=",
+        condition=">=",
         after_date="08-29",
         never_reached="06-30",
         freq="YS-JUL",
-    )
+    ).astype("float32")
 
 
 @climdata
@@ -53,11 +53,11 @@ def veraison(data):
         data,
         thresh="0 degC",
         sum_thresh="2511 K days",
-        op=">=",
+        condition=">=",
         after_date="08-29",
         never_reached="06-30",
         freq="YS-JUL",
-    )
+    ).astype("float32")
 
 
 @climdata
@@ -67,11 +67,11 @@ def ripeness(data):
         data,
         thresh="0 degC",
         sum_thresh="2838 K days",
-        op=">=",
+        condition=">=",
         after_date="09-29",
         never_reached="06-30",
         freq="YS-JUL",
-    )
+    ).astype("float32")
 
 
 @climdata
@@ -192,7 +192,12 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                dbb = day_budbreak(climDS, "tas", period=period)
+                dbb = day_budbreak(
+                    climDS,
+                    scen,
+                    "tas",
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else None,
+                )
                 write_netcdf(dbb, INDICATORPATH / fname, progressbar=True, verbose=True)
             dbb = xr.open_dataarray(INDICATORPATH / fname)
 
@@ -201,7 +206,12 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                flow = flowering(climDS, "tas", period=period)
+                flow = flowering(
+                    climDS,
+                    scen,
+                    "tas",
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else None,
+                )
                 write_netcdf(flow, INDICATORPATH / fname, progressbar=True, verbose=True)
             flow = xr.open_dataarray(INDICATORPATH / fname)
 
@@ -210,7 +220,12 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                ver = veraison(climDS, "tas", period=period)
+                ver = veraison(
+                    climDS,
+                    scen,
+                    "tas",
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else None,
+                )
                 write_netcdf(ver, INDICATORPATH / fname, progressbar=True, verbose=True)
             ver = xr.open_dataarray(INDICATORPATH / fname)
 
@@ -219,7 +234,12 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                rip = ripeness(climDS, "tas", period=period)
+                rip = ripeness(
+                    climDS,
+                    scen,
+                    "tas",
+                    chunks={"time": xr.groupers.TimeResampler("YS-JUL")} if climDS.res == "5km" else None,
+                )
                 write_netcdf(rip, INDICATORPATH / fname, progressbar=True, verbose=True)
             rip = xr.open_dataarray(INDICATORPATH / fname)
 
