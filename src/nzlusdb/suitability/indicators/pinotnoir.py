@@ -88,7 +88,7 @@ def chilling_hours(data, tmp_files=True, year_break=None):
     # rename lat/lon if needed for 5km data
     data = data.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in data.coords else data
     loop = LoopOverYearsWithPath(
-        data, _yearly_chilling_hours, freq="YS-JUN", filename="tmp_cherry_chill_units_<YEAR>.nc"
+        data, _yearly_chilling_hours, freq="YS-JUN", filename="tmp_pinotnoir_chill_units_<YEAR>.nc"
     )
     ch = loop("chilling_hours", tmp_files=tmp_files, year_break=year_break)
     return ch, loop
