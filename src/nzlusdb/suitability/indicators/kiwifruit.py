@@ -71,7 +71,6 @@ def frost_survival(data, dbb, tmp_files=True, year_break=None):
 @climdata
 def tn_min(data):
     """Minimum annual temperature."""
-    data = data.sel(time=slice("1960-07-01", "1963-06-30"))
     return atmos.tn_min(data, freq="YS-JUL")
 
 
@@ -157,7 +156,7 @@ def compute(resolution):
                 loop.cleanup(fsg)
 
             # Minimum Temperature
-            fname = f"tnn_annual_{scen}_{climDS.res}.nc"
+            fname = f"tnm_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 click.echo(f"{fname} exists, skipping...")
             else:
