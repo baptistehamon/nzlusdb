@@ -9,8 +9,8 @@ import xclim
 from xclim.core.calendar import days_since_to_doy, doy_to_days_since
 from xclim.indicators import atmos
 
-from nzlusdb.core.climdataset import TIMEPERIOD, climateDS, climdata, open_climdata_timeserie, select_hist_proj
-from nzlusdb.suitability.indicators import INDICATORPATH
+from nzlusdb.core.climdataset import climateDS, climdata, open_climdata_timeserie
+from nzlusdb.suitability.indicators import INDICATORPATH, LoopOverYearsWithPath
 from nzlusdb.utils import write_netcdf
 
 xclim.set_options(as_dataset=False)
@@ -33,62 +33,13 @@ PHENO_PARAMS = {
 # Define indicators
 def _rename_latlon(data):
     """Rename latitude and longitude dimensions to lat and lon."""
-    if "latitude" in data.coords:  # rename dims for 1km climate data
-        data = data.rename({"latitude": "lat", "longitude": "lon"})
-    return data
+    # rename dims for 1km climate data because lat dim used
+    # to compute day length as part of phenological stage computation
+    return data.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in data.coords else data
 
 
-def _select_pheno_climdata(climds, period):
-    """
-    Select climate data for phenology indicators.
-
-    'climdata' decorator cannot be used here because of how pynar masks data.
-    """
-    data = climds.data["tas"]
-    if period == "historical":
-        proj_startdate = "2015-01-01"
-    else:
-        proj_startdate = "2014-01-01"
-    data = select_hist_proj(data, period, TIMEPERIOD[0], TIMEPERIOD[1], proj_startdate, freq="YS")
-    return _rename_latlon(data.chunk(climds.chunks))
-
-
-def _fill_missing_stages(stage, climds, fill_value=90):
-    """Fill missing phenological stages with a specified value where climate data exists."""
-    return xr.where(
-        stage.notnull(),
-        stage,
-        _rename_latlon(xr.where(climds.data["tas"].isel(time=0).notnull(), fill_value, np.nan)),
-        keep_attrs=True,
-    )
-
-
-def _5km_pheno(data, compute_func, *args, **kwargs):
-    """Compute phenological stage for 5km data by looping over years to avoid memory issues."""
-    years = np.unique(data.time.dt.year.values)
-    out = []
-    drop_last = False
-    for y in years[::5]:
-        if drop_last:
-            continue
-        elif (y == years[::5][-2] and years[-1] - years[::5][-1] < 3) or (y == years[::5][-1] and years[-1] - y < 4):  # noqa: PLR2004
-            data_yr = data.sel(time=slice(f"{y}-01-01", f"{years[-1]}-12-31"))
-            drop_last = True
-        else:
-            data_yr = data.sel(time=slice(f"{y}-01-01", f"{y + 5}-12-31"))
-        stage = compute_func(data_yr, *args, **kwargs)
-        fname = INDICATORPATH / f"tmp_{compute_func.__name__}_{y}_5km.nc"
-        write_netcdf(stage, fname, progressbar=True, verbose=False)
-        out.append(fname)
-
-    fp = out
-    out = xr.open_mfdataset(out, combine="by_coords").load()["dayofyear"]
-    for f in fp:
-        f.unlink()
-    return out
-
-
-def emergence(climds, period, res):
+@climdata
+def emergence(data, tmp_files=True, year_break=None):
     """Day of crop emergence."""
 
     def _compute_emergence(data):
@@ -96,22 +47,18 @@ def emergence(climds, period, res):
             data,
             thresh=120,
             params=PHENO_PARAMS,
-            is_photoperiod=False,
-            is_vernalisation=False,
             cycle_start="04-15",
             freq="YS-APR",
-        )
+        ).astype("float32")
 
-    data = _select_pheno_climdata(climds, period)
-
-    if res == "25km":
-        return _compute_emergence(data)
-
-    if res == "5km":
-        return _5km_pheno(data, _compute_emergence)
+    data = _rename_latlon(data)
+    loop = LoopOverYearsWithPath(data, _compute_emergence, freq="YS-APR", filename="tmp_wheatearly_emergence_<YEAR>.nc")
+    s1 = loop("dayofyear", tmp_files=tmp_files, year_break=year_break)
+    return s1, loop
 
 
-def ear_1cm(climds, period, s1, res):
+@climdata
+def ear_1cm(data, s1, tmp_files=True, year_break=None):
     """Day of ear 1cm."""
 
     def _compute_ear_1cm(data, s1):
@@ -124,18 +71,16 @@ def ear_1cm(climds, period, s1, res):
             cycle_start="04-15",
             start_from=s1,
             freq="YS-APR",
-        )
+        ).astype("float32")
 
-    data = _select_pheno_climdata(climds, period)
-
-    if res == "25km":
-        return _compute_ear_1cm(data, s1)
-
-    if res == "5km":
-        return _5km_pheno(data, _compute_ear_1cm, s1)
+    data = _rename_latlon(data)
+    loop = LoopOverYearsWithPath(data, _compute_ear_1cm, freq="YS-APR", filename="tmp_wheatearly_ear-1cm_<YEAR>.nc")
+    s2 = loop(s1=s1, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
+    return s2, loop
 
 
-def flag_leaf(climds, period, s2, res):
+@climdata
+def flag_leaf(data, s2, tmp_files=True, year_break=None):
     """Day of flag leaf."""
 
     def _compute_flag_leaf(data, s2):
@@ -148,18 +93,16 @@ def flag_leaf(climds, period, s2, res):
             cycle_start="04-15",
             start_from=s2,
             freq="YS-APR",
-        )
+        ).astype("float32")
 
-    data = _select_pheno_climdata(climds, period)
-
-    if res == "25km":
-        return _compute_flag_leaf(data, s2)
-
-    if res == "5km":
-        return _5km_pheno(data, _compute_flag_leaf, s2)
+    data = _rename_latlon(data)
+    loop = LoopOverYearsWithPath(data, _compute_flag_leaf, freq="YS-APR", filename="tmp_wheatearly_flag-leaf_<YEAR>.nc")
+    s3 = loop(s2=s2, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
+    return s3, loop
 
 
-def anthesis(climds, period, s3, res):
+@climdata
+def anthesis(data, s3, tmp_files=True, year_break=None):
     """Day of anthesis."""
 
     def _compute_anthesis(data, s3):
@@ -172,39 +115,42 @@ def anthesis(climds, period, s3, res):
             cycle_start="04-15",
             start_from=s3,
             freq="YS-APR",
-        )
+        ).astype("float32")
 
-    data = _select_pheno_climdata(climds, period)
-
-    if res == "25km":
-        return _compute_anthesis(data, s3)
-
-    if res == "5km":
-        return _5km_pheno(data, _compute_anthesis, s3)
+    data = _rename_latlon(data)
+    loop = LoopOverYearsWithPath(data, _compute_anthesis, freq="YS-APR", filename="tmp_wheatearly_anthesis_<YEAR>.nc")
+    s4 = loop(s3=s3, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
+    return s4, loop
 
 
-def maturity(climds, period, s4, res):
+@climdata
+def maturity(data, s4, tmp_files=True, year_break=None):
     """Day of maturity."""
 
-    def _compute_maturity(data):
+    def _fill_missing_maturity(data, s5):
+        """Fill missing maturity values with a specified value where climate data exists."""
+        return xr.where(
+            s5.notnull(),
+            s5,
+            xr.where(data.isel(time=0).notnull(), 90, np.nan),
+            keep_attrs=True,
+        ).astype(s5.dtype)
+
+    def _compute_maturity(data, s4):
         return pn.phenological_stage(
             data,
             thresh=700,
             params=PHENO_PARAMS,
-            is_photoperiod=False,
-            is_vernalisation=False,
             cycle_start="04-15",
             start_from=s4,
             freq="YS-APR",
-        )
+        ).astype("float32")
 
-    data = _select_pheno_climdata(climds, period)
-
-    if res == "25km":
-        return _compute_maturity(data)
-
-    if res == "5km":
-        return _5km_pheno(data, _compute_maturity)
+    data = _rename_latlon(data)
+    loop = LoopOverYearsWithPath(data, _compute_maturity, freq="YS-APR", filename="tmp_wheatearly_maturity_<YEAR>.nc")
+    s5 = loop(s4=s4, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
+    s5 = _fill_missing_maturity(data, s5)
+    return s5, loop
 
 
 # Define indicators
@@ -313,8 +259,20 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                s1 = emergence(climDS, period=period, res=climDS.res)
+                s1, loop = emergence(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tas",
+                    freq="YS-APR",
+                    chunks={"time": xr.groupers.TimeResampler("YS-APR")} if climDS.res == "5km" else {},
+                    convert_calendar=False,
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
+                )
                 write_netcdf(s1, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(s1)
             s1 = xr.open_dataarray(INDICATORPATH / fname)
 
             # Ear 1cm
@@ -322,8 +280,22 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                s2 = ear_1cm(climDS, s1=s1, period=period, res=climDS.res)
+                s2, loop = ear_1cm(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tas",
+                    # start accumulation the day after emergence
+                    s1=days_since_to_doy(doy_to_days_since(s1) + 1),
+                    freq="YS-APR",
+                    chunks={"time": xr.groupers.TimeResampler("YS-APR")} if climDS.res == "5km" else {},
+                    convert_calendar=False,
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
+                )
                 write_netcdf(s2, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(s2)
             s2 = xr.open_dataarray(INDICATORPATH / fname)
 
             # Flag Leaf
@@ -331,8 +303,21 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                s3 = flag_leaf(climDS, s2=s2, period=period, res=climDS.res)
+                s3, loop = flag_leaf(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tas",
+                    s2=days_since_to_doy(doy_to_days_since(s2) + 1),
+                    freq="YS-APR",
+                    chunks={"time": xr.groupers.TimeResampler("YS-APR")} if climDS.res == "5km" else {},
+                    convert_calendar=False,
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
+                )
                 write_netcdf(s3, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(s3)
             s3 = xr.open_dataarray(INDICATORPATH / fname)
 
             # Anthesis
@@ -340,8 +325,21 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                s4 = anthesis(climDS, s3=s3, period=period, res=climDS.res)
+                s4, loop = anthesis(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tas",
+                    s3=days_since_to_doy(doy_to_days_since(s3) + 1),
+                    freq="YS-APR",
+                    chunks={"time": xr.groupers.TimeResampler("YS-APR")} if climDS.res == "5km" else {},
+                    convert_calendar=False,
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
+                )
                 write_netcdf(s4, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(s4)
             s4 = xr.open_dataarray(INDICATORPATH / fname)
 
             # Maturity
@@ -349,12 +347,21 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                s5 = maturity(climDS, s4=s4, period=period, res=climDS.res)
+                s5, loop = maturity(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tas",
+                    s4=days_since_to_doy(doy_to_days_since(s4) + 1),
+                    freq="YS-APR",
+                    chunks={"time": xr.groupers.TimeResampler("YS-APR")} if climDS.res == "5km" else {},
+                    convert_calendar=False,
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
+                )
                 write_netcdf(s5, INDICATORPATH / fname, progressbar=True, verbose=True)
-                s5 = xr.open_dataarray(INDICATORPATH / fname)
-                # Fill missing values with 90 (end of March) where climate data exists
-                s5 = _fill_missing_stages(s5, climDS, fill_value=90)
-                write_netcdf(s5, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(s5)
             s5 = xr.open_dataarray(INDICATORPATH / fname)
 
             # CLIMATE INDICATORS
