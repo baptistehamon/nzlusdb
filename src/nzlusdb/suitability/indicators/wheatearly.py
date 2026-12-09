@@ -1,7 +1,6 @@
 """Early wheat suitability climate indicators."""
 
-import argparse
-
+import click
 import numpy as np
 import pynar as pn
 import xarray as xr
@@ -203,7 +202,16 @@ def flowering_heat_days(data, s4, tmp_files=True, year_break=None):
     return txge30, loop
 
 
-def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
+@click.command()
+@click.option(
+    "-res",
+    "--resolution",
+    multiple=True,
+    default=("5km", "1km"),
+    type=click.Choice(["5km", "1km"]),
+    show_default=True,
+)
+def compute(resolution):  # noqa: PLR0912, PLR0914, PLR0915
     """Compute and save all early wheat climate indicators."""
     if isinstance(resolution, str):
         resolution = [resolution]
@@ -216,7 +224,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Emergence
             fname = f"wheatearly_emergence_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s1, loop = emergence(
                     # climdata decorator params
@@ -237,7 +245,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Ear 1cm
             fname = f"wheatearly_ear-1cm_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s2, loop = ear_1cm(
                     # climdata decorator params
@@ -260,7 +268,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Flag Leaf
             fname = f"wheatearly_flag-leaf_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s3, loop = flag_leaf(
                     # climdata decorator params
@@ -282,7 +290,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Anthesis
             fname = f"wheatearly_anthesis_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s4, loop = anthesis(
                     # climdata decorator params
@@ -304,7 +312,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Maturity
             fname = f"wheatearly_maturity_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 s5, loop = maturity(
                     # climdata decorator params
@@ -327,7 +335,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # # Total Precipitation
             fname = f"prcptot_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 prcptot_ds = prcptot(
                     climDS, scen, "pr", units="mm", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
@@ -337,7 +345,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Winter Frost Days
             fname = f"wheatearly_fdm8_emergence-ear1cm_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 fdm8, loop = winter_frost_days(
                     # climdata decorator params
@@ -359,7 +367,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Growth Frost Days
             fname = f"wheatearly_fdm5_ear1cm-flagleaf_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 fdm5, loop = growth_frost_days(
                     # climdata decorator params
@@ -381,7 +389,7 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             # Flowering Heat Days
             fname = f"wheatearly_txge30_30anthesis-anthesis30_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
-                print(f"{fname} exists, skipping...")
+                click.echo(f"{fname} exists, skipping...")
             else:
                 txge30, loop = flowering_heat_days(
                     # climdata decorator params
@@ -401,7 +409,4 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compute and save all early wheat climate indicators.")
-    parser.add_argument("--res", nargs="+", default=["5km", "1km"], help="Resolution(s) to process (e.g. 5km, 1km)")
-    args = parser.parse_args()
-    compute(args.res)
+    compute()
