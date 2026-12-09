@@ -1,7 +1,8 @@
 """Python Code to compute land use indicators."""
 
 from nzlusdb import db
-from nzlusdb.suitability.indicators.utils import LoopOverYears
+
+from ._utils import LoopOverYears
 
 __all__ = ["LoopOverYearsWithPath"]
 
