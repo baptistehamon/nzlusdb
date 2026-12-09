@@ -9,7 +9,7 @@ import xclim
 from xclim.core.calendar import days_since_to_doy, doy_to_days_since
 from xclim.indicators import atmos
 
-from nzlusdb.core.climdataset import climateDS, climdata, open_climdata_timeserie
+from nzlusdb.core.climdataset import climateDS, climdata
 from nzlusdb.suitability.indicators import INDICATORPATH, LoopOverYearsWithPath
 from nzlusdb.utils import write_netcdf
 
@@ -161,83 +161,46 @@ def prcptot(data):
 
 
 @climdata
-def winter_frost_days(data, s1, s2, res):
+def winter_frost_days(data, s1, s2, tmp_files=True, year_break=None):
     """Number of days below -8°C between crop emergence and ear 1cm."""
+
+    def _yearly_wfd(data, s1, s2):
+        return atmos.frost_days(data, thresh="-8 degC", freq="YS-APR", doy_bounds=(s1, s2)).astype("float32")
+
     data = _rename_latlon(data)
-
-    if res == "25km":
-        return atmos.frost_days(data, thresh="-8 degC", freq="YS-APR", doy_bounds=(s1, s2))
-
-    if res == "5km":
-        # loop over years to avoid memory issues
-        years = np.unique(data.time.dt.year.values)
-        out = []
-        for y in years[:-1]:
-            data_yr = data.sel(time=slice(f"{y}-04-01", f"{y + 1}-03-31"))
-            fd = atmos.frost_days(data_yr, thresh="-8 degC", freq="YS-APR", doy_bounds=(s1, s2))
-            fname = INDICATORPATH / f"tmp_winter_frost_days_{y}_5km.nc"
-            write_netcdf(fd, fname, progressbar=True, verbose=False)
-            out.append(fname)
-
-        fp = out
-        out = xr.open_mfdataset(out, combine="by_coords").load()["frost_days"]
-        for f in fp:
-            f.unlink()
-        return out
+    loop = LoopOverYearsWithPath(data, _yearly_wfd, freq="YS-APR", filename="tmp_wheatearly_fdm8_<YEAR>.nc")
+    fdm8 = loop(s1=s1, s2=s2, varname="frost_days", tmp_files=tmp_files, year_break=year_break)
+    return fdm8, loop
 
 
 @climdata
-def growth_frost_days(data, s2, s3, res):
+def growth_frost_days(data, s2, s3, tmp_files=True, year_break=None):
     """Number of days below -5°C between ear 1cm and flag leaf."""
+
+    def _yearly_gfd(data, s2, s3):
+        return atmos.frost_days(data, thresh="-5 degC", freq="YS-APR", doy_bounds=(s2, s3)).astype("float32")
+
     data = _rename_latlon(data)
-
-    if res == "25km":
-        return atmos.frost_days(data, thresh="-5 degC", freq="YS-APR", doy_bounds=(s2, s3))
-
-    if res == "5km":
-        # loop over years to avoid memory issues
-        years = np.unique(data.time.dt.year.values)
-        out = []
-        for y in years[:-1]:
-            data_yr = data.sel(time=slice(f"{y}-04-01", f"{y + 1}-03-31"))
-            fd = atmos.frost_days(data_yr, thresh="-5 degC", freq="YS-APR", doy_bounds=(s2, s3))
-            fname = INDICATORPATH / f"tmp_growth_frost_days_{y}_5km.nc"
-            write_netcdf(fd, fname, progressbar=True, verbose=False)
-            out.append(fname)
-
-        fp = out
-        out = xr.open_mfdataset(out, combine="by_coords").load()["frost_days"]
-        for f in fp:
-            f.unlink()
-        return out
+    loop = LoopOverYearsWithPath(data, _yearly_gfd, freq="YS-APR", filename="tmp_wheatearly_fdm5_<YEAR>.nc")
+    fdm5 = loop(s2=s2, s3=s3, varname="frost_days", tmp_files=tmp_files, year_break=year_break)
+    return fdm5, loop
 
 
 @climdata
-def flowering_heat_days(data, s4, res):
+def flowering_heat_days(data, s4, tmp_files=True, year_break=None):
     """Number of days above 30°C between anthesis +/- 30 days."""
+
+    def _yearly_fhd(data, s4):
+        start = days_since_to_doy(doy_to_days_since(s4) - 30)
+        end = days_since_to_doy(doy_to_days_since(s4) + 30)
+        return atmos.hot_days(data, doy_bounds=(start, end), thresh="30 degC", freq="YS-APR").astype("float32")
+
     data = _rename_latlon(data)
-    start = days_since_to_doy(doy_to_days_since(s4) - 30)
-    end = days_since_to_doy(doy_to_days_since(s4) + 30)
-
-    if res == "25km":
-        return atmos.hot_days(data, thresh="30 degC", freq="YS-APR", doy_bounds=(start, end))
-
-    if res == "5km":
-        # loop over years to avoid memory issues
-        years = np.unique(data.time.dt.year.values)
-        out = []
-        for y in years[:-1]:
-            data_yr = data.sel(time=slice(f"{y}-04-01", f"{y + 1}-03-31"))
-            hd = atmos.hot_days(data_yr, thresh="30 degC", freq="YS-APR", doy_bounds=(start, end))
-            fname = INDICATORPATH / f"tmp_flowering_heat_days_{y}_5km.nc"
-            write_netcdf(hd, fname, progressbar=True, verbose=False)
-            out.append(fname)
-
-        fp = out
-        out = xr.open_mfdataset(out, combine="by_coords").load()["hot_days"]
-        for f in fp:
-            f.unlink()
-        return out
+    loop = LoopOverYearsWithPath(
+        data, _yearly_fhd, freq="YS-APR", filename="tmp_wheatearly_flowering_heat_days_<YEAR>.nc"
+    )
+    txge30 = loop(s4=s4, varname="hot_days", tmp_files=tmp_files, year_break=year_break)
+    return txge30, loop
 
 
 def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
@@ -249,10 +212,6 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
         climDS = climateDS[f"nzlusdb_{res}"]
 
         for scen in climDS.scenario:
-            period = open_climdata_timeserie(
-                climDS, scen, ["tas", "tasmax", "tasmin", "pr"], ens_kwargs={"calendar": "noleap"}
-            )
-
             # PHENOLOGY
             # Emergence
             fname = f"wheatearly_emergence_annual_{scen}_{climDS.res}.nc"
@@ -365,43 +324,80 @@ def compute(resolution="5km"):  # noqa: PLR0912, PLR0914, PLR0915
             s5 = xr.open_dataarray(INDICATORPATH / fname)
 
             # CLIMATE INDICATORS
-            # Total Precipitation
+            # # Total Precipitation
             fname = f"prcptot_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                prtot = prcptot(climDS, "pr", period=period, units="mm")
-                write_netcdf(prtot, INDICATORPATH / fname, progressbar=True, verbose=True)
+                prcptot_ds = prcptot(
+                    climDS, scen, "pr", units="mm", chunks={"time": xr.groupers.TimeResampler("YS-JUL")}
+                )
+                write_netcdf(prcptot_ds, INDICATORPATH / fname, progressbar=True, verbose=True)
 
             # Winter Frost Days
             fname = f"wheatearly_fdm8_emergence-ear1cm_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                fdm8 = winter_frost_days(
-                    climDS, "tasmin", s1=s1, s2=s2, period=period, freq="YS-APR", offset={"months": 3}, res=climDS.res
+                fdm8, loop = winter_frost_days(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tasmin",
+                    s1=s1,
+                    s2=s2,
+                    freq="YS-APR",
+                    chunks={"time": xr.groupers.TimeResampler("YS-APR")} if climDS.res == "5km" else {},
+                    offset={"months": 3},
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
                 )
                 write_netcdf(fdm8, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(fdm8)
 
             # Growth Frost Days
             fname = f"wheatearly_fdm5_ear1cm-flagleaf_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                fdm2 = growth_frost_days(
-                    climDS, "tasmin", s2=s2, s3=s3, period=period, freq="YS-APR", offset={"months": 3}, res=climDS.res
+                fdm5, loop = growth_frost_days(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tasmin",
+                    s2=s2,
+                    s3=s3,
+                    freq="YS-APR",
+                    chunks={"time": xr.groupers.TimeResampler("YS-APR")} if climDS.res == "5km" else {},
+                    offset={"months": 3},
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
                 )
-                write_netcdf(fdm2, INDICATORPATH / fname, progressbar=True, verbose=True)
+                write_netcdf(fdm5, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(fdm5)
 
             # Flowering Heat Days
             fname = f"wheatearly_txge30_30anthesis-anthesis30_annual_{scen}_{climDS.res}.nc"
             if (INDICATORPATH / fname).exists():
                 print(f"{fname} exists, skipping...")
             else:
-                tx30 = flowering_heat_days(
-                    climDS, "tasmax", s4=s4, period=period, freq="YS-APR", offset={"months": 3}, res=climDS.res
+                txge30, loop = flowering_heat_days(
+                    # climdata decorator params
+                    climDS,
+                    scen,
+                    "tasmax",
+                    s4=s4,
+                    freq="YS-APR",
+                    chunks={"time": xr.groupers.TimeResampler("YS-APR")} if climDS.res == "5km" else {},
+                    offset={"months": 3},
+                    is_loop=True,
+                    # LoopOverYears params
+                    tmp_files=climDS.res == "5km",
                 )
-                write_netcdf(tx30, INDICATORPATH / fname, progressbar=True, verbose=True)
+                write_netcdf(txge30, INDICATORPATH / fname, progressbar=True, verbose=True)
+                loop.cleanup(txge30)
 
 
 if __name__ == "__main__":
