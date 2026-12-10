@@ -337,7 +337,7 @@ def climdata(func):
         out = out.convert_calendar("standard") if convert_calendar else out
         if offset:
             out = out.assign_coords(time=(pd.to_datetime(out.time) + pd.DateOffset(**offset)))
-        out = convert_units_to(out, units) if units else out
+        out = convert_units_to(out, units, context="infer") if units else out
         if not is_loop:
             return out
         else:
