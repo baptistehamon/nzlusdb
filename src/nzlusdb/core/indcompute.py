@@ -399,7 +399,8 @@ def daily_effective_precipitation(pr: xr.DataArray) -> xr.DataArray:
     # peff = 4.17 + 0.1 * pr for pr >= 8.3mm
 
     pr = convert_units_to(pr, "mm/day", context="hydro")
-    return xr.where(pr < 8.2, pr * (4.17 - 0.2 * pr) / 4.17, 4.17 + 0.1 * pr).assign_attrs(units="mm/day")  # noqa: PLR2004
+    out = xr.where(pr < 8.2, pr * (4.17 - 0.2 * pr) / 4.17, 4.17 + 0.1 * pr)  # noqa: PLR2004
+    return out.assign_attrs(units="mm/day")
 
 
 @declare_units(
