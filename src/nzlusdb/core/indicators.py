@@ -133,6 +133,7 @@ daily_effective_precipitation = DailyPrecipNoResample(
 minimum_relative_humidity = Converter(
     title="Minimum relative humidity",
     identifier="minimum_relative_humidity",
+    standard_name="relative_humidity",
     units="%",
     long_name="Minimum relative humidity",
     description="Approximated minimum relative humidity computed from minimum and maximum temperature.",
