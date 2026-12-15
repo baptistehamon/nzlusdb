@@ -44,9 +44,8 @@ def emergence(data, tmp_files=True, year_break=None):
             freq="YS-NOV",
         ).astype("float32")
 
-    data = data.sel(time=slice("1960-11-01", "1963-10-31"))
     data = _rename_latlon(data)
-    loop = LoopOverYearsWithPath(data, _compute_emergence, freq="YS-NOV", filename="tmp_maizeearly_emergence_<YEAR>.nc")
+    loop = LoopOverYearsWithPath(data, _compute_emergence, freq="YS-NOV", filename="tmp_maizelate_emergence_<YEAR>.nc")
     s1 = loop("dayofyear", tmp_files=tmp_files, year_break=year_break)
     return s1, loop
 
@@ -65,10 +64,9 @@ def stem_elongation(data, s1, tmp_files=True, year_break=None):
             freq="YS-NOV",
         ).astype("float32")
 
-    data = data.sel(time=slice("1960-11-01", "1963-10-31"))
     data = _rename_latlon(data)
     loop = LoopOverYearsWithPath(
-        data, _compute_stem_elongation, freq="YS-NOV", filename="tmp_maizeearly_stem-elongation_<YEAR>.nc"
+        data, _compute_stem_elongation, freq="YS-NOV", filename="tmp_maizelate_stem-elongation_<YEAR>.nc"
     )
     s2 = loop(s1=s1, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
     return s2, loop
@@ -88,9 +86,8 @@ def meiosis(data, s2, tmp_files=True, year_break=None):
             freq="YS-NOV",
         ).astype("float32")
 
-    data = data.sel(time=slice("1960-11-01", "1963-10-31"))
     data = _rename_latlon(data)
-    loop = LoopOverYearsWithPath(data, _compute_meiosis, freq="YS-NOV", filename="tmp_maizeearly_meiosis_<YEAR>.nc")
+    loop = LoopOverYearsWithPath(data, _compute_meiosis, freq="YS-NOV", filename="tmp_maizelate_meiosis_<YEAR>.nc")
     s3 = loop(s2=s2, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
     return s3, loop
 
@@ -109,9 +106,8 @@ def anthesis(data, s3, tmp_files=True, year_break=None):
             freq="YS-NOV",
         ).astype("float32")
 
-    data = data.sel(time=slice("1960-11-01", "1963-10-31"))
     data = _rename_latlon(data)
-    loop = LoopOverYearsWithPath(data, _compute_anthesis, freq="YS-NOV", filename="tmp_maizeearly_anthesis_<YEAR>.nc")
+    loop = LoopOverYearsWithPath(data, _compute_anthesis, freq="YS-NOV", filename="tmp_maizelate_anthesis_<YEAR>.nc")
     s4 = loop(s3=s3, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
     return s4, loop
 
@@ -130,10 +126,9 @@ def dry_matter_32pct(data, s4, tmp_files=True, year_break=None):
             freq="YS-NOV",
         ).astype("float32")
 
-    data = data.sel(time=slice("1960-11-01", "1963-10-31"))
     data = _rename_latlon(data)
     loop = LoopOverYearsWithPath(
-        data, _compute_dry_matter_32pct, freq="YS-NOV", filename="tmp_maizeearly_dry-matter-32pct_<YEAR>.nc"
+        data, _compute_dry_matter_32pct, freq="YS-NOV", filename="tmp_maizelate_dry-matter-32pct_<YEAR>.nc"
     )
     s5 = loop(s4=s4, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
     return s5, loop
@@ -162,9 +157,8 @@ def maturity(data, s5, tmp_files=True, year_break=None):
             freq="YS-NOV",
         ).astype("float32")
 
-    data = data.sel(time=slice("1960-11-01", "1963-10-31"))
     data = _rename_latlon(data)
-    loop = LoopOverYearsWithPath(data, _compute_maturity, freq="YS-NOV", filename="tmp_maizeearly_maturity_<YEAR>.nc")
+    loop = LoopOverYearsWithPath(data, _compute_maturity, freq="YS-NOV", filename="tmp_maizelate_maturity_<YEAR>.nc")
     s6 = loop(s5=s5, varname="dayofyear", tmp_files=tmp_files, year_break=year_break)
     s6 = _fill_missing_maturity(data, s6)
     return s6, loop
