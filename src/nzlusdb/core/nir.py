@@ -9,6 +9,7 @@ from xclim.core.calendar import (
     get_calendar,
 )
 
+from nzlusdb.core.climdataset import TIMEPERIOD, select_hist_proj
 from nzlusdb.suitability.indicators import INDICATORPATH
 
 
@@ -249,17 +250,38 @@ class KcCurve:
         self.days["end"] = self.days.start_end + self.stage_lengths["end"]
 
 
-def load_nir_inputs(variable, scenario="historical", resolution="5km"):
-    """Load NIR input variables from netCDF files."""
+def load_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
+    """
+    Load NIR input variables from netCDF files.
+
+    Parameters
+    ----------
+    variable : {"etp", "peff", "hursmin", "windspd"}
+        The name of the variable to load.
+    scenario : {"historical", "ssp126", "ssp245", "ssp370", "ssp585"}
+        The climate scenario for which to load the variable.
+    resolution : {"25km", "5km"}
+        The spatial resolution of the data to load.
+    freq : str, optional
+        The frequency to use when selecting the data with `select_hist_proj`. Default is "YS-JUL".
+
+    Returns
+    -------
+    xr.DataArray
+        The requested variable as an `xr.DataArray`.
+    """
     if variable == "windspd":
         variable = "wind_speed_2m"
     fname = f"{variable}_daily_{scenario}_{resolution}.nc"
-    da = xr.open_dataarray(INDICATORPATH / fname)
-
-    # climate data resolution
-    if resolution == "25km":
-        _chunks = {"realization": 1, "lat": 23, "lon": 18}
-    if resolution == "5km":
-        _chunks = {"realization": 1, "time": xr.groupers.TimeResampler("YS-JUL")}
-        da = da.rename({"latitude": "lat", "longitude": "lon"})
-    return da.chunk(_chunks)
+    if scenario == "historical":
+        da = xr.open_dataarray(INDICATORPATH / fname)
+    else:
+        da = xr.concat(
+            [
+                xr.open_dataarray(INDICATORPATH / fname.replace(scenario, "historical")),
+                xr.open_dataarray(INDICATORPATH / fname),
+            ],
+            dim="time",
+        )
+    period = "projection" if scenario != "historical" else "historical"
+    return select_hist_proj(da, period=period, start_date=TIMEPERIOD[0], end_date=TIMEPERIOD[1], freq=freq)
