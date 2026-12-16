@@ -108,6 +108,7 @@ class KcCurve:
         self.stage_lengths = stage_lengths
         self.height = height
         self.freq = freq or "YS-JUL"
+        self._to_be_adjusted()
         self._get_stages_start_end()
         self._get_days_since(time)
 
@@ -167,6 +168,11 @@ class KcCurve:
         ]:
             raise ValueError("`freq` must be a annual frequency anchored start of a month (e.g., `YS-JAN`, `YS-JUL`).")
         self._freq = value
+
+    @property
+    def tobe_adjusted(self):
+        """Stages that should be adjusted based on climatic conditions."""
+        return self._tobe_adjusted
 
     def curve(self, like) -> xr.DataArray:
         """Build the Kc curve as an `xr.DataArray` with the same coordinates as `like`."""
@@ -236,6 +242,13 @@ class KcCurve:
         """Calculate the mean of a input variable over the period corresponding to a given stage."""
         start, end = self.stages_start_end[stage]
         return da.where((self.days_since >= start) & (self.days_since < end)).resample(time=freq).mean()
+
+    def _to_be_adjusted(self) -> bool:
+        """Stages that should be adjusted based on climatic conditions."""
+        self._tobe_adjusted = ["mid"]
+        # senescence or drydown phase, no adjustment (see Allen et al., 1998)
+        if self.stage_values["end"] >= 0.45:  # noqa: PLR2004
+            self._tobe_adjusted.append("end")
 
     def _get_stages_start_end(self) -> None:
         """Create a dictionary with the start and end days of each stage of the growing season."""
