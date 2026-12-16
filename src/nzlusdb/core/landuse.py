@@ -872,7 +872,7 @@ class LandUse:
                 if val.category == "climate":
                     file = f"{file}_{scenario}_{clim_res}.nc"
                 elif val.category == "soilTerrain":
-                    file = f"{file}_NZ{self.resolution}.nc"
+                    file = f"{file}_{self.resolution}_v2.0.nc"
                 else:
                     raise ValueError(f"Unknown category '{val.category}' for criteria '{key}'.")
 

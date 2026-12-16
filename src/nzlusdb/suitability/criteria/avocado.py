@@ -66,11 +66,11 @@ avocado_criteria = {
 }
 
 avocado_criteria_indicators = {
-    "potential_rooting_depth": ("New-Zealand-Gridded-Land-Information-Dataset", "potential_rooting_depth"),
-    "slope": ("New-Zealand-Gridded-Land-Information-Dataset", "slope"),
-    "drainage_class": ("New-Zealand-Gridded-Land-Information-Dataset", "drainage"),
-    "land_use_capability": ("New-Zealand-Gridded-Land-Information-Dataset", "land_use_capability"),
-    "ph": ("New-Zealand-Gridded-Land-Information-Dataset", "ph"),
+    "potential_rooting_depth": ("NZGLID", "potential_rooting_depth"),
+    "slope": ("NZGLID", "slope"),
+    "drainage_class": ("NZGLID", "drainage"),
+    "land_use_capability": ("NZGLID", "land_use_capability"),
+    "ph": ("NZGLID", "ph"),
     "frost_survival": "avocado_frost-survival_annual",
     "tg_mean": "tgm_annual",
 }

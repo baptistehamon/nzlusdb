@@ -123,13 +123,13 @@ def _format_maturity_date(da):
 
 
 maizeearly_criteria_indicators = {
-    "potential_rooting_depth": ("New-Zealand-Gridded-Land-Information-Dataset", "potential_rooting_depth"),
-    "slope": ("New-Zealand-Gridded-Land-Information-Dataset", "slope"),
-    "topsoil_gravel_content": ("New-Zealand-Gridded-Land-Information-Dataset", "topsoil_gravel_content"),
-    "salinity": ("New-Zealand-Gridded-Land-Information-Dataset", "salinity"),
-    "drainage_class": ("New-Zealand-Gridded-Land-Information-Dataset", "drainage"),
+    "potential_rooting_depth": ("NZGLID", "potential_rooting_depth"),
+    "slope": ("NZGLID", "slope"),
+    "topsoil_gravel_content": ("NZGLID", "topsoil_gravel_content"),
+    "salinity": ("NZGLID", "salinity"),
+    "drainage_class": ("NZGLID", "drainage"),
     "potential_total_available_water": (
-        "New-Zealand-Gridded-Land-Information-Dataset",
+        "NZGLID",
         "profile_total_available_water",
     ),
     "annual_rainfall_excess": "prcptot_annual",

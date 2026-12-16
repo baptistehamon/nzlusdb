@@ -81,10 +81,10 @@ sauvignonblanc_criteria = {
 }
 
 sauvignonblanc_criteria_indicators = {
-    "potential_rooting_depth": ("New-Zealand-Gridded-Land-Information-Dataset", "potential_rooting_depth"),
-    "slope": ("New-Zealand-Gridded-Land-Information-Dataset", "slope"),
-    "drainage_class": ("New-Zealand-Gridded-Land-Information-Dataset", "drainage"),
-    "land_use_capability": ("New-Zealand-Gridded-Land-Information-Dataset", "land_use_capability"),
+    "potential_rooting_depth": ("NZGLID", "potential_rooting_depth"),
+    "slope": ("NZGLID", "slope"),
+    "drainage_class": ("NZGLID", "drainage"),
+    "land_use_capability": ("NZGLID", "land_use_capability"),
     "chilling_hours": "0ch7_0601-0831_annual",
     "frost_survival": "sauvignonblanc_frost-survival_budbreak-veraison_annual",
     "heat_survival": "sauvignonblanc_heat-survival_veraison-ripeness_annual",
