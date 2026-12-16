@@ -209,7 +209,7 @@ class KcCurve:
                 kc,
             )
             kc = xr.where(
-                like.time.isin(grp_time) & (self.days_since >= self.stages_start_end["end"][0]), grp_kcend, kc
+                like.time.isin(grp_time) & (self.days_since == self.stages_start_end["end"][0]), grp_kcend, kc
             )
             kc = xr.where(
                 like.time.isin(grp_time)
