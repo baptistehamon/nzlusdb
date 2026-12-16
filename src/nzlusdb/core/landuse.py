@@ -554,7 +554,7 @@ class LandUse:
         regions = gpd.read_file(r"R:\DATA\GIS-NZ\statsnz-regional-council-2022-clipped-generalised").to_crs(epsg=4326)
 
         data = self.open_mmm_data(path, variable=variable)
-        data = data.where(agmask == 1)
+        data = data.where(~agmask)
 
         mapping = {c: dict(zip(data["time"].values, data[c].values, strict=True)) for c in data.time.coords}
 
@@ -919,20 +919,19 @@ class LandUse:
         """Create a mask for agricultural land use areas."""
         # conservation land areas
         doc = xr.open_dataarray(
-            rf"R:\DATA\GIS-NZ\lds-doc-public-conservation-areas\doc-public-conservation-areas_NZ{self.resolution}.nc"
+            nzlusdb.db.path / "indicators" / f"doc-public-conservation-areas_NZ{self.resolution}.nc"
         )
         doc = doc.sel(lat=slice(-34, -48), lon=slice(166, 180))  # crop to NZ
-        doc_mask = xr.where(doc.isnull(), 1, 0)
+        doc_mask = doc.notnull()
+
         # land use map
-        lum = xr.open_dataarray(
-            rf"R:\DATA\GIS-NZ\mfe-lucas-nz-land-use-map-2020-v003\lucas-nz-land-use-map-2020_NZ{self.resolution}.nc"
-        )
+        lum = xr.open_dataset(nzlusdb.db.path / "indicators" / f"NZGLID_{self.resolution}_v2.0.nc")["lucas_land_use"]
         # non-agricultural land use classes
         # Natural forest 71, open water 79, wetland 80, settlement 81, other 82
         # 71=0, 79=8, 80=9, 81=10, 82=11 : see LUM attrs
-        lum_mask = xr.where(lum.isin([0, 8, 9, 10, 11]), 0, 1)
+        lum_mask = lum.isin([0, 8, 9, 10, 11])
 
-        return xr.where((doc_mask + lum_mask) > 0, 1, 0)
+        return doc_mask | lum_mask
 
     @staticmethod
     def _load_indicator(file: str, variable: str | None = None) -> xr.DataArray:
