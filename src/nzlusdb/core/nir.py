@@ -108,6 +108,7 @@ class KcCurve:
         self.stage_lengths = stage_lengths
         self.height = height
         self.freq = freq or "YS-JUL"
+        self._get_stages_start_end()
         self._populate_days(time)
 
     @property
@@ -237,6 +238,13 @@ class KcCurve:
         _end = {"init": "start_dev", "dev": "start_mid", "mid": "start_end", "end": "end"}.get(stage)
         out = da.where((self.days.dayofyear >= self.days[_start]) & (self.days.dayofyear < self.days[_end]))
         return out.resample(time=freq).mean()
+
+    def _get_stages_start_end(self) -> None:
+        """Create a dictionary with the start and end days of each stage of the growing season."""
+        self.stages_start_end = {
+            stage: (sum(list(self.stage_lengths.values())[:i]), sum(list(self.stage_lengths.values())[: i + 1]))
+            for i, stage in enumerate(self.stage_lengths.keys())
+        }
 
     def _populate_days(self, time) -> None:
         """Create a dataset with the number of days since the start of the growing season for each stage."""
