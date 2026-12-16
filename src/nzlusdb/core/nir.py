@@ -109,7 +109,7 @@ class KcCurve:
         self.height = height
         self.freq = freq or "YS-JUL"
         self._get_stages_start_end()
-        self._populate_days(time)
+        self._get_days_since(time)
 
     @property
     def start_date(self):
@@ -172,47 +172,47 @@ class KcCurve:
         """Build the Kc curve as an `xr.DataArray` with the same coordinates as `like`."""
         kc = xr.full_like(like, fill_value=np.nan, dtype=float).rename("crop_coefficient")
         kc = xr.where(
-            (self.days.dayofyear >= self.days.start_init) & (self.days.dayofyear < self.days.start_dev),
+            (self.days_since >= self.stages_start_end["init"][0])
+            & (self.days_since < self.stages_start_end["init"][1]),
             self.stage_values["init"],
             kc,
         )
 
+        kcmid = self.stage_values["mid"]
+        kcend = self.stage_values["end"]
         for base_time, indexes in like.time.resample(time=self.freq).groups.items():
             grp_time = like.time[indexes]
-            grp_kcmid = self.stage_values["mid"]
-            if isinstance(grp_kcmid, xr.DataArray):
-                grp_kcmid = grp_kcmid.sel(time=base_time)
-
-            grp_kcend = self.stage_values["end"]
-            if isinstance(grp_kcend, xr.DataArray):
-                grp_kcend = grp_kcend.sel(time=base_time)
+            grp_kcmid = kcmid.sel(time=base_time) if isinstance(kcmid, xr.DataArray) else kcmid
+            grp_kcend = kcend.sel(time=base_time) if isinstance(kcend, xr.DataArray) else kcend
 
             kc = xr.where(
                 like.time.isin(grp_time)
-                & (self.days.dayofyear >= self.days.start_mid)
-                & (self.days.dayofyear < self.days.start_end),
+                & (self.days_since >= self.stages_start_end["mid"][0])
+                & (self.days_since < self.stages_start_end["mid"][1]),
                 grp_kcmid,
                 kc,
             )
             kc = xr.where(
                 like.time.isin(grp_time)
-                & (self.days.dayofyear >= self.days.start_dev)
-                & (self.days.dayofyear < self.days.start_mid),
+                & (self.days_since >= self.stages_start_end["dev"][0])
+                & (self.days_since < self.stages_start_end["dev"][1]),
                 self.stage_values["init"]
                 + (grp_kcmid - self.stage_values["init"])
-                * (self.days.dayofyear - self.days.start_dev)
-                / (self.days.start_mid - self.days.start_dev),
+                * (self.days_since - self.stages_start_end["dev"][0])
+                / (self.stages_start_end["dev"][1] - self.stages_start_end["dev"][0]),
                 kc,
             )
-            kc = xr.where(like.time.isin(grp_time) & (self.days.dayofyear == self.days.end), grp_kcend, kc)
+            kc = xr.where(
+                like.time.isin(grp_time) & (self.days_since >= self.stages_start_end["end"][0]), grp_kcend, kc
+            )
             kc = xr.where(
                 like.time.isin(grp_time)
-                & (self.days.dayofyear >= self.days.start_end)
-                & (self.days.dayofyear < self.days.end),
+                & (self.days_since >= self.stages_start_end["end"][0])
+                & (self.days_since < self.stages_start_end["end"][1]),
                 grp_kcmid
                 - (grp_kcmid - grp_kcend)
-                * (self.days.dayofyear - self.days.start_end)
-                / (self.days.end - self.days.start_end),
+                * (self.days_since - self.stages_start_end["end"][0])
+                / (self.stages_start_end["end"][1] - self.stages_start_end["end"][0]),
                 kc,
             )
         return kc
@@ -234,10 +234,8 @@ class KcCurve:
 
     def _stage_mean(self, da: xr.DataArray, stage: str, freq: str) -> xr.DataArray:
         """Calculate the mean of a input variable over the period corresponding to a given stage."""
-        _start = {"init": "start_init", "dev": "start_dev", "mid": "start_mid", "end": "start_end"}.get(stage)
-        _end = {"init": "start_dev", "dev": "start_mid", "mid": "start_end", "end": "end"}.get(stage)
-        out = da.where((self.days.dayofyear >= self.days[_start]) & (self.days.dayofyear < self.days[_end]))
-        return out.resample(time=freq).mean()
+        start, end = self.stages_start_end[stage]
+        return da.where((self.days_since >= start) & (self.days_since < end)).resample(time=freq).mean()
 
     def _get_stages_start_end(self) -> None:
         """Create a dictionary with the start and end days of each stage of the growing season."""
@@ -246,16 +244,9 @@ class KcCurve:
             for i, stage in enumerate(self.stage_lengths.keys())
         }
 
-    def _populate_days(self, time) -> None:
+    def _get_days_since(self, time) -> None:
         """Create a dataset with the number of days since the start of the growing season for each stage."""
-        self.days = daily_doy_to_days_since(time.dt.dayofyear, start=self.start_date).to_dataset()
-        self.days["start_init"] = daily_doy_to_days_since(
-            da=doys_from_string(self.start_date, self.days.dayofyear), start=self.start_date
-        )
-        self.days["start_dev"] = self.days.start_init + self.stage_lengths["init"]
-        self.days["start_mid"] = self.days.start_dev + self.stage_lengths["dev"]
-        self.days["start_end"] = self.days.start_mid + self.stage_lengths["mid"]
-        self.days["end"] = self.days.start_end + self.stage_lengths["end"]
+        self.days_since = daily_doy_to_days_since(time.dt.dayofyear, start=self.start_date)
 
 
 def load_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
