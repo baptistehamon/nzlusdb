@@ -217,7 +217,7 @@ class LandUse:
                 ds = _assign_attrs(ds)
                 self.write_output(ds, variable="suitability", path=self.path / "suitability")
                 self.summary_figs("suitability", self.path / "suitability")
-                self.stats_summary(" suitability", self.path / "suitability")
+                self.stats_summary("suitability", self.path / "suitability")
                 self.add_to_doc(overwrite=True)
 
         if nir:
