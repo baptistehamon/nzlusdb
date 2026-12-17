@@ -249,7 +249,16 @@ class LandUse:
 
         def _run(scenario, model=None, **kwargs):
             out = self._run_lsa(scenario=scenario, model=model, **kwargs)
-            out.attrs.update({**self._db_attrs, **{"source": climateDS[f"nzlusdb_{self.resolution}"].name}})
+            climDS = climateDS[f"nzlusdb_{self.resolution}"]
+            out.attrs.update(
+                {
+                    **self._db_attrs,
+                    **{
+                        "source": "NZGLID (https://doi.org/10.5281/zenodo.19901807); "
+                        f"{climDS.name} ({climDS.reference})"
+                    },
+                }
+            )
             out["suitability"].attrs.update({"long_name": "Suitability"})
             return out
 
