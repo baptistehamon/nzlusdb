@@ -259,24 +259,26 @@ class LandUse:
         path = self.path / "suitability"
 
         for scen in scenario:
-            path.mkdir(parents=True, exist_ok=True)
+            path_scen = path / scen
+            path_scen.mkdir(parents=True, exist_ok=True)
             if self.resolution == "5km":
-                fp = path / f"{self.name}_suitability_{scen}_{self.resolution}_v{self.version}.nc"
+                fp = path_scen / f"{self.name}_suitability_{scen}_{self.resolution}_v{self.version}.nc"
                 if not rerun and fp.exists():
                     continue
                 out = _run(scen, model, **kwargs)
                 write_netcdf(out, fp, progressbar=True, verbose=True)
             else:
+                # For 1km resolution, write model outputs separately
                 for m in climateDS[f"nzlusdb_{self.resolution}"].model:
-                    fp = path / f"{self.name}_suitability_{scen}_{m}_{self.resolution}_v{self.version}.nc"
+                    fp = path_scen / f"{self.name}_suitability_{scen}_{m}_{self.resolution}_v{self.version}.nc"
                     if not rerun and fp.exists():
                         continue
                     out = _run(scen, model=m, **kwargs)
                     soil_vars = [v for v in out.data_vars if "time" not in out[v].dims]
                     if m == climateDS[f"nzlusdb_{self.resolution}"].model[0] and scen == "historical":
-                        fp_hist = path / f"{self.name}_soilTerrain-suitability_{self.resolution}_v{self.version}.nc"
-                        write_netcdf(out[soil_vars], fp_hist, progressbar=True, verbose=True)
-                    fp = path / f"{self.name}_suitability_{scen}_{m}_{self.resolution}_v{self.version}.nc"
+                        fp = path_scen / f"{self.name}_soilTerrain-suitability_{self.resolution}_v{self.version}.nc"
+                        write_netcdf(out[soil_vars], fp, progressbar=True, verbose=True)
+                    fp = path_scen / f"{self.name}_suitability_{scen}_{m}_{self.resolution}_v{self.version}.nc"
                     write_netcdf(
                         out[[v for v in out.data_vars if v not in soil_vars]], fp, progressbar=True, verbose=True
                     )
