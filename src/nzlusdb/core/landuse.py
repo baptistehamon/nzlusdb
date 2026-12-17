@@ -969,6 +969,7 @@ class LandUse:
             raise ValueError(f"Multiple variables found in {file}. Please specify a variable.")
 
     def _criteria_table(self) -> str:
+        self._get_criteria_info()  # ensure criteria info is loaded if rerun_lsa=False
         _criteria = {criteria.attrs.get("long_name"): criteria.category for _, criteria in self._criteria.items()}
         table = "| Category | Criteria |\n"
         table += "|:--------:|:---------|\n"
