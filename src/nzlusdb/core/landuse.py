@@ -639,16 +639,26 @@ class LandUse:
             dim="period",
         )
 
-        robustness_cat = xens.robustness_categories(fractions).rename("robustness_categories")
+        robustness_cat = xens.robustness_categories(fractions).rename("robustness_categories").astype("float32")
 
-        robustness_coeff = xr.concat(
-            [
-                xens.robustness_coefficient(data_near, data_hist.mean("realization")).assign_coords(period="2010-2039"),
-                xens.robustness_coefficient(data_mid, data_hist.mean("realization")).assign_coords(period="2040-2069"),
-                xens.robustness_coefficient(data_long, data_hist.mean("realization")).assign_coords(period="2070-2099"),
-            ],
-            dim="period",
-        ).rename("robustness_coefficient")
+        robustness_coeff = (
+            xr.concat(
+                [
+                    xens.robustness_coefficient(data_near, data_hist.mean("realization")).assign_coords(
+                        period="2010-2039"
+                    ),
+                    xens.robustness_coefficient(data_mid, data_hist.mean("realization")).assign_coords(
+                        period="2040-2069"
+                    ),
+                    xens.robustness_coefficient(data_long, data_hist.mean("realization")).assign_coords(
+                        period="2070-2099"
+                    ),
+                ],
+                dim="period",
+            )
+            .rename("robustness_coefficient")
+            .astype("float32")
+        )
 
         data_hist = data_hist.isel(scenario=0).drop_vars("scenario").mean("time")
         data_proj = xr.concat(
