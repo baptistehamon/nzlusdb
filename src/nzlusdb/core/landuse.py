@@ -191,12 +191,13 @@ class LandUse:
             )
 
         def _assign_attrs(ds):
+            climDS = climateDS[f"nzlusdb_{self.resolution}"]
             return ds.assign_attrs(
                 {
                     **self._db_attrs,
                     **{
-                        "source": f"{climateDS[f'nzlusdb_{self.resolution}'].name}: "
-                        + f"{', '.join(climateDS[f'nzlusdb_{self.resolution}'].model)}"
+                        "source": f"NZGLID (https://doi.org/10.5281/zenodo.19901807); "
+                        f"{climDS.name} ({climDS.reference}): {', '.join(climDS.model)}",
                     },
                 }
             )
@@ -788,6 +789,7 @@ class LandUse:
         nir = (cwr - peff).clip(min=0).rename("net_irrigation_requirement")
 
         nir = nir.resample(time="MS").sum(min_count=1)
+        climDS = climateDS[f"nzlusdb_{self.resolution}"]
         nir.attrs = {
             "long_name": f"{self.long_name} Net Irrigation Requirement",
             "short_name": f"{self.name}_net_irrigation_requirement",
@@ -795,7 +797,7 @@ class LandUse:
             "description": "Net irrigation requirement computed as the difference between effective precipitation "
             "(Peff) and crop water requirement (CWR).",
             **self._db_attrs,
-            "source": f"{climateDS[f'nzlusdb_{self.resolution}'].name}",
+            "source": f"{climDS.name} ({climDS.reference})",
         }
         return nir
 
