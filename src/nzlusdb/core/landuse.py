@@ -837,10 +837,10 @@ class LandUse:
             "robustness_categories": f"{var_name}-robustness-categories",
             "robustness_coefficient": f"{var_name}-robustness-coefficient",
         }
-        path /= "tiff"
-        path.mkdir(parents=True, exist_ok=True)
 
         for time in data.time.values:
+            path_scen = path / time[1]
+            path_scen.mkdir(parents=True, exist_ok=True)
             for var in [variable, "change", "robustness_categories", "robustness_coefficient"]:
                 if all([i in time for i in ["historical", "1980-2009"]]) and var in [
                     "change",
@@ -850,7 +850,7 @@ class LandUse:
                     continue
                 da = data[var].sel(time=time)
                 da = da.rio.set_spatial_dims(x_dim="lon", y_dim="lat").rio.write_crs("EPSG:4326")
-                fp = path / f"{self.name}_{vars_dict[var]}_{'_'.join(time)}_{self.resolution}_v{self.version}.tif"
+                fp = path_scen / f"{self.name}_{vars_dict[var]}_{'_'.join(time)}_{self.resolution}_v{self.version}.tif"
                 da.rio.to_raster(fp)
 
     def _get_criteria_info(self) -> None:
