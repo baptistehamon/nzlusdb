@@ -30,6 +30,8 @@ class ClimDataset:
     ----------
     name : str
         Name of the climate dataset.
+    reference : str
+        Reference or DOI for the climate dataset.
     path : Path
         Path to the directory containing climate data files.
     model : str or list of str
@@ -51,6 +53,7 @@ class ClimDataset:
     def __init__(
         self,
         name: str,
+        reference: str,
         path: Path,
         model: str | list[str],
         scenario: str | list[str],
@@ -60,6 +63,7 @@ class ClimDataset:
         chunks: dict = None,
     ):
         self.name = name
+        self.reference = reference
         self.path = path
         self.model = model
         self.scenario = scenario
@@ -281,6 +285,7 @@ def select_hist_proj(
 climateDS = {
     "nzlusdb_5km": ClimDataset(
         name="NEX-GDDP-CMIP6",
+        reference="https://doi.org/10.1038/s41597-022-01393-4",
         path=Path(r"R:\DATA\NEX_GDDP_CMIP6-NZ"),
         model=["ACCESS-CM2", "CNRM-CM6-1", "EC-Earth3", "GFDL-ESM4", "NorESM2-MM"],
         scenario=["historical", "ssp126", "ssp245", "ssp370", "ssp585"],
@@ -290,6 +295,7 @@ climateDS = {
     ),
     "nzlusdb_1km": ClimDataset(
         name="NIWA CMIP6 Downscaling",
+        reference="https://doi.org/10.1007/s00382-024-07337-5",
         path=Path(r"R:\DATA\NIWA-CMIP6"),
         model=["ACCESS-CM2", "AWI-CM-1-1-MR", "CNRM-CM6-1", "EC-Earth3", "GFDL-ESM4", "NorESM2-MM"],
         scenario=["historical", "ssp126", "ssp245", "ssp370", "ssp585"],
