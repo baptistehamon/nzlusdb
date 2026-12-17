@@ -302,7 +302,7 @@ class LandUse:
         xr.Dataset
             Suitability or NIR dataset.
         """
-        files = list((self.path / variable).glob("*.nc"))
+        files = list((self.path / variable).rglob("*.nc"))
         if variable == "nir":
             variable = "net_irrigation_requirement"
             if nir_freq is None or nir_freq not in ["monthly", "seasonal", "annual"]:
@@ -327,11 +327,9 @@ class LandUse:
                 return ds.expand_dims("realization")
 
             fp = [f for f in files if any(f"{variable}_{s}" in f.name for s in [hist_scenario, scenario])]
-            out = xr.open_mfdataset(fp, chunks={"lat": 350, "lon": 675}, combine="by_coords", preprocess=_preprocess)[
-                "suitability"
-            ]
+            out = xr.open_mfdataset(fp, combine="by_coords", preprocess=_preprocess)["suitability"]
             out = out.assign_coords(scenario=scenario).expand_dims("scenario")
-            return out.chunk(time=-1, realization=-1)
+            return out.chunk(time=-1)
 
     def compute_nir(self, scenario: str | list[str] = "historical", model=None, recompute=False) -> None:
         """
