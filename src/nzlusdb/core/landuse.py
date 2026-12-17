@@ -715,7 +715,7 @@ class LandUse:
         def _compute_criteria(sc):
             out = xr.Dataset()
             for c in sc.values():
-                out[c.name] = c.compute()
+                out[c.name] = c.compute(output_dtypes="float32").astype("float32")
             return out
 
         self._get_criteria_info()
@@ -756,7 +756,7 @@ class LandUse:
             methods="wgmean",
             keep_vars=True,
             kwargs={"weights": [lsa.weights_by_category[c] for c in ["climate", "soilTerrain"]]},
-        )
+        ).astype("float32")
         lsa.data.attrs = {"land_use": lsa.land_use, "criteria": lsa._criteria_list, **lsa.attrs}
         return lsa.data
 
