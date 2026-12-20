@@ -459,10 +459,12 @@ class LandUse:
         if kwargs.get("var_suffix"):
             varname += f"-{kwargs['var_suffix']}"
         fp = path / f"{self.name}_{varname}-MMM-change-robustness_{self.resolution}_v{self.version}.nc"
-        data.to_netcdf(fp)
+        write_netcdf(data, fp, progressbar=True, verbose=True)
+        data = xr.open_dataset(fp)
 
         data = data.set_index(time=list(data.time.coords))
         self._write_output_as_raster(data, variable, path, **kwargs)
+        data.close()
 
     def summary_figs(self, variable: str, path: Path) -> None:
         """
