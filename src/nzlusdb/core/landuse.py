@@ -209,11 +209,7 @@ class LandUse:
             for res in resolution:
                 self.resolution = res
                 self.run_lsa(scenario=["historical", "ssp126", "ssp245", "ssp370", "ssp585"], rerun=rerun_lsa)
-                if self.resolution == "5km":
-                    ds = _mmm_robustness(variable="suitability")
-                if self.resolution == "1km":
-                    ds = _1km_mmm_robustness(self.path / "suitability", variable="suitability")
-
+                ds = _mmm_robustness(variable="suitability")
                 ds = _assign_attrs(ds)
                 self.write_output(ds, variable="suitability", path=self.path / "suitability")
                 self.summary_figs("suitability", self.path / "suitability")
@@ -293,7 +289,7 @@ class LandUse:
                         out[[v for v in out.data_vars if v not in soil_vars]], fp, progressbar=True, verbose=True
                     )
 
-    def open_data(self, variable: str, scenario: str | None = None, nir_freq: str | None = None) -> xr.Dataset:
+    def open_data(self, variable: str, nir_freq: str | None = None) -> xr.Dataset:
         """
         Open suitability or NIR dataset for given resolution.
 
@@ -312,6 +308,17 @@ class LandUse:
         xr.Dataset
             Suitability or NIR dataset.
         """
+
+        def _preprocess(ds: xr.Dataset):
+            """Preprocess the dataset before opening it."""
+            return ds.expand_dims("realization")
+
+        def _open_files(fp: list, variable: str):
+            if len(fp) == 1:
+                return xr.open_dataset(fp[0])[variable]
+            else:
+                return xr.open_mfdataset(fp, combine="by_coords", preprocess=_preprocess)[variable]
+
         files = list((self.path / variable).rglob("*.nc"))
         if variable == "nir":
             variable = "net_irrigation_requirement"
@@ -321,25 +328,15 @@ class LandUse:
                 files = [f for f in files if nir_freq in f.name]
 
         hist_scenario = climateDS[f"nzlusdb_{self.resolution}"].hist_scenario
-        if self.resolution == "5km":
-            proj_scenarios = climateDS[f"nzlusdb_{self.resolution}"].proj_scenario
-            hist = xr.open_dataset([f for f in files if hist_scenario in f.name][0])[variable]
-            proj = []
-            for scen in proj_scenarios:
-                file = [f for f in files if scen in f.name][0]
-                ds = xr.open_dataset(file)[variable].assign_coords(scenario=scen).expand_dims("scenario")
-                proj.append(ds)
-            return xr.concat([hist, xr.concat(proj, dim="scenario")], dim="time")
-
-        else:
-
-            def _preprocess(ds: xr.Dataset) -> xr.Dataset:
-                return ds.expand_dims("realization")
-
-            fp = [f for f in files if any(f"{variable}_{s}" in f.name for s in [hist_scenario, scenario])]
-            out = xr.open_mfdataset(fp, combine="by_coords", preprocess=_preprocess)["suitability"]
-            out = out.assign_coords(scenario=scenario).expand_dims("scenario")
-            return out.chunk(time=-1)
+        proj_scenarios = climateDS[f"nzlusdb_{self.resolution}"].proj_scenario
+        hist = _open_files([f for f in files if hist_scenario in f.name], variable)
+        proj = []
+        for scen in proj_scenarios:
+            file = [f for f in files if scen in f.name]
+            ds = _open_files(file, variable).assign_coords(scenario=scen).expand_dims("scenario")
+            proj.append(ds)
+        chunks = {"time": -1, "realization": -1} if self.resolution == "1km" else {}
+        return xr.concat([hist, xr.concat(proj, dim="scenario")], dim="time").chunk(chunks)
 
     def compute_nir(self, scenario: str | list[str] = "historical", model=None, recompute=False) -> None:
         """
