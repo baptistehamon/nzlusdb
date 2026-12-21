@@ -1,16 +1,25 @@
 """Module with functions related to Net Irrigation Requirements (NIR)."""
 
+import click
 import numpy as np
 import xarray as xr
+import xclim
 from xclim.core.calendar import (
     DayOfYearStr,
     _doy_days_since_doys,  # noqa: PLC2701
+    days_since_to_doy,
     doy_from_string,
+    doy_to_days_since,
     get_calendar,
 )
+from xclim.indicators import atmos
 
-from nzlusdb.core.climdataset import TIMEPERIOD, select_hist_proj
+from nzlusdb.core import indicators
+from nzlusdb.core.climdataset import TIMEPERIOD, climateDS, select_hist_proj
 from nzlusdb.suitability.indicators import INDICATORPATH
+from nzlusdb.utils import write_netcdf
+
+xclim.set_options(as_dataset=False)
 
 
 class KcParameters:
@@ -324,3 +333,56 @@ def load_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
         )
     period = "projection" if scenario != "historical" else "historical"
     return select_hist_proj(da, period=period, start_date=TIMEPERIOD[0], end_date=TIMEPERIOD[1], freq=freq)
+
+
+def compute_windspd_hursmin_mean(kc_params: KcParameters, resolution: str, overwrite: bool = False):
+    """
+    Compute wind speed and minimum relative humidity for Kc adjustment.
+
+    Parameters
+    ----------
+    kc_params : KcParameters
+        The Kc parameters for the crop.
+    resolution : str
+        The spatial resolution of the data to load. Must be one of {"5km", "1km"}.
+    overwrite : bool, optional
+        Whether to overwrite existing output files. Default is False.
+    """
+    if isinstance(resolution, str):
+        resolution = [resolution]
+
+    tobe_adjusted = kc_params.stages_to_be_adjusted()
+    chunks = {"time": xr.groupers.TimeResampler("YS-JUL")}
+
+    for res in resolution:
+        climDS = climateDS[f"nzlusdb_{res}"]
+
+        for scen in climDS.scenario:
+            hursmin = load_nir_inputs("hursmin", scen, climDS.res, freq="YS-JUL").convert_calendar("noleap")
+            windspd = load_nir_inputs("windspd", scen, climDS.res, freq="YS-JUL").convert_calendar("noleap")
+            doys = doys_from_string("10-15", hursmin.time, freq="YS-JUL")
+
+            for stage in tobe_adjusted:
+                start_stage, end_stage = kc_params._start_end(stage)
+                start = days_since_to_doy(doy_to_days_since(doys) + start_stage)
+                end = days_since_to_doy(doy_to_days_since(doys) + end_stage)
+
+                # Compute mean wind speed for the stage
+                fname = f"windspd_10-15_{start_stage}-{end_stage}_YS-JUL_{scen}_{climDS.res}.nc"
+                if (INDICATORPATH / fname).exists() and not overwrite:
+                    click.echo(f"{fname} exists, skipping...")
+                else:
+                    wind_mean = atmos.sfcWind_mean(
+                        windspd.chunk(chunks), doy_bounds=(start, end), freq="YS-JUL", include_bounds=(True, False)
+                    )
+                    write_netcdf(wind_mean, INDICATORPATH / fname, progressbar=True, verbose=True)
+
+                # Compute mean minimum relative humidity for the stage
+                fname = f"hursmin_10-15_{start_stage}-{end_stage}_YS-JUL_{scen}_{climDS.res}.nc"
+                if (INDICATORPATH / fname).exists() and not overwrite:
+                    click.echo(f"{fname} exists, skipping...")
+                else:
+                    hursmin_mean = indicators.hursmin_mean(
+                        hursmin.chunk(chunks), doy_bounds=(start, end), freq="YS-JUL", include_bounds=(True, False)
+                    )
+                    write_netcdf(hursmin_mean, INDICATORPATH / fname, progressbar=True, verbose=True)
