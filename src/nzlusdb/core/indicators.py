@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 import xclim.compute as xcc
+from xclim.core.indicator import Daily
 from xclim.indicators.atmos._precip import DailyPrecipNoResample, PrecipWithIndexing
 from xclim.indicators.atmos._temperature import Temp, TempHourlyWithIndexing, TempWithIndexing
 from xclim.indicators.convert._conversion import Converter
 
 from nzlusdb.core import indcompute as idc
+
+
+class Hurs(Daily):
+    """Indicator involving daily hurs series."""
+
+    keywords = ["humidity"]
+
 
 day_full_bloom = Temp(
     title="Day of full bloom for apple",
@@ -176,4 +184,17 @@ precip_accumulation = PrecipWithIndexing(
     cell_methods="time: sum over days",
     compute=xcc.precip_accumulation,
     parameters={"tas": None, "phase": None, "thresh": None},
+)
+
+hursmin_mean = Hurs(
+    title="Mean relative humidity",
+    identifier="hursmin_mean",
+    units="%",
+    standard_name="relative_humidity",
+    long_name="Mean daily minimum relative humidity",
+    description="{freq} mean of daily minimum relative humidity",
+    abstract="Mean of daily minimum relative humidity.",
+    cell_methods="time: mean over days",
+    compute=xcc.generic.statistics,
+    parameters={"statistic": "mean", "freq": {"default": "YS"}},
 )
