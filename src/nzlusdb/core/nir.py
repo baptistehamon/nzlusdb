@@ -13,6 +13,33 @@ from nzlusdb.core.climdataset import TIMEPERIOD, select_hist_proj
 from nzlusdb.suitability.indicators import INDICATORPATH
 
 
+class KcParameters:
+    """Class to hold Kc parameters for a specific crop."""
+
+    def __init__(self, start_date, stage_values, stage_lengths, height, freq="YS-JUL"):
+        self.start_date = start_date
+        self.stage_values = stage_values
+        self.stage_lengths = stage_lengths
+        self.height = height
+        self.freq = freq
+
+    def stages_to_be_adjusted(self):
+        """Stages that should be adjusted based on climatic conditions."""
+        tobe_adjusted = ["mid"]  # always adjust mid stage
+        # if end stage is senescence or drydown phase (>=0.45), no adjustment (see Allen et al., 1998)
+        if self.stage_values["end"] >= 0.45:  # noqa: PLR2004
+            tobe_adjusted.append("end")
+        return tobe_adjusted
+
+    def _start_end(self, stage):
+        """Get the start and end days of a given stage of the growing season."""
+        if stage not in self.stage_lengths:
+            raise ValueError(f"Stage '{stage}' is not defined in stage_lengths.")
+        start = sum(list(self.stage_lengths.values())[: list(self.stage_lengths.keys()).index(stage)])
+        end = start + self.stage_lengths[stage]
+        return start, end
+
+
 def doys_from_string(
     doy_str: str,
     da: xr.DataArray,
