@@ -105,199 +105,6 @@ def climate_kc_adjustement(kc, windspd, rhmin, height):
     return kc + (0.04 * (windspd - 2) - 0.004 * (rhmin - 45)) * (height / 3) ** 0.3
 
 
-class KcCurve:
-    """
-    Kc crop coefficient class.
-
-    Parameters
-    ----------
-    start_date : DayOfYearStr
-        The day of year corresponding to the start of the growing season.
-    stage_values : dict[str, float]
-        The Kc values for each stage of the growing season. Keys must be "init", "mid" and "end".
-    stage_lengths : dict[str, int]
-        The length in days of each stage of the growing season. Keys must be "init", "dev", "mid" and "end".
-    height : float | int
-        The height of the crop in meters, used for climatic adjustment of Kc values.
-    time : xr.DataArray
-        The time coordinate of the data for which the Kc curve will built.
-
-    Methods
-    -------
-    curve(like) -> xr.DataArray
-        Build the Kc curve as an `xr.DataArray` with the same coordinates as `like`.
-    adjust(windspd, rhmin) -> None
-        Adjust `mid ` and `end` Kc values base on climatic conditions.
-    """
-
-    def __init__(
-        self,
-        start_date: DayOfYearStr,
-        stage_values: dict[str, float],
-        stage_lengths: dict[str, int],
-        height: float | int,
-        time: xr.DataArray,
-        freq: str | None = None,
-    ):
-        self.start_date = start_date
-        self.stage_values = stage_values
-        self.stage_lengths = stage_lengths
-        self.height = height
-        self.freq = freq or "YS-JUL"
-        self._to_be_adjusted()
-        self._get_stages_start_end()
-        self._get_days_since(time)
-
-    @property
-    def start_date(self):
-        """The day of year corresponding to the start of the growing season."""
-        return self._start_date
-
-    @start_date.setter
-    def start_date(self, value):
-        self._start_date = value
-
-    @property
-    def stage_values(self):
-        """The Kc values for each stage of the growing season."""
-        return self._stage_values
-
-    @stage_values.setter
-    def stage_values(self, value):
-        if not all(k in value for k in ["init", "mid", "end"]):
-            raise ValueError("stage_values must contain keys 'init', 'mid' and 'end'")
-        self._stage_values = value
-
-    @property
-    def stage_lengths(self):
-        """The length in days of each stage of the growing season."""
-        return self._stage_lengths
-
-    @stage_lengths.setter
-    def stage_lengths(self, value):
-        if not all(k in value for k in ["init", "dev", "mid", "end"]):
-            raise ValueError("stage_lengths must contain keys 'init', 'dev', 'mid' and 'end'")
-        self._stage_lengths = value
-
-    @property
-    def height(self):
-        """The height of the crop in meters, used for climatic adjustment of Kc values."""
-        return self._height
-
-    @height.setter
-    def height(self, value):
-        if value < 0:
-            raise ValueError("height must be a positive value")
-        elif value > 15:  # likely a unit error, as 15m is a very high crop, raise a warning # noqa: PLR2004
-            raise UserWarning("height value seems very high, please check the units")
-        self._height = value
-
-    @property
-    def freq(self):
-        """The time frequency of the growing season corresponding to the start of the month of the `start_date`."""
-        return self._freq
-
-    @freq.setter
-    def freq(self, value):
-        if value not in [
-            f"YS-{m}" for m in ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
-        ]:
-            raise ValueError("`freq` must be a annual frequency anchored start of a month (e.g., `YS-JAN`, `YS-JUL`).")
-        self._freq = value
-
-    @property
-    def tobe_adjusted(self):
-        """Stages that should be adjusted based on climatic conditions."""
-        return self._tobe_adjusted
-
-    def curve(self, like) -> xr.DataArray:
-        """Build the Kc curve as an `xr.DataArray` with the same coordinates as `like`."""
-        kc = xr.full_like(like, fill_value=np.nan, dtype=float).rename("crop_coefficient")
-        kc = xr.where(
-            (self.days_since >= self.stages_start_end["init"][0])
-            & (self.days_since < self.stages_start_end["init"][1]),
-            self.stage_values["init"],
-            kc,
-        )
-
-        kcmid = self.stage_values["mid"]
-        kcend = self.stage_values["end"]
-        for base_time, indexes in like.time.resample(time=self.freq).groups.items():
-            grp_time = like.time[indexes]
-            grp_kcmid = kcmid.sel(time=base_time) if isinstance(kcmid, xr.DataArray) else kcmid
-            grp_kcend = kcend.sel(time=base_time) if isinstance(kcend, xr.DataArray) else kcend
-
-            kc = xr.where(
-                like.time.isin(grp_time)
-                & (self.days_since >= self.stages_start_end["mid"][0])
-                & (self.days_since < self.stages_start_end["mid"][1]),
-                grp_kcmid,
-                kc,
-            )
-            kc = xr.where(
-                like.time.isin(grp_time)
-                & (self.days_since >= self.stages_start_end["dev"][0])
-                & (self.days_since < self.stages_start_end["dev"][1]),
-                self.stage_values["init"]
-                + (grp_kcmid - self.stage_values["init"])
-                * (self.days_since - self.stages_start_end["dev"][0])
-                / (self.stages_start_end["dev"][1] - self.stages_start_end["dev"][0]),
-                kc,
-            )
-            kc = xr.where(
-                like.time.isin(grp_time) & (self.days_since == self.stages_start_end["end"][0]), grp_kcend, kc
-            )
-            kc = xr.where(
-                like.time.isin(grp_time)
-                & (self.days_since >= self.stages_start_end["end"][0])
-                & (self.days_since < self.stages_start_end["end"][1]),
-                grp_kcmid
-                - (grp_kcmid - grp_kcend)
-                * (self.days_since - self.stages_start_end["end"][0])
-                / (self.stages_start_end["end"][1] - self.stages_start_end["end"][0]),
-                kc,
-            )
-        return kc
-
-    def adjust(self, windspd, rhmin):
-        """Adjust `mid ` and `end` Kc values base on climatic conditions."""
-        self.stage_values["mid"] = self._adjust_stage("mid", windspd, rhmin)
-        # senescence or drydown phase, no adjustment (see Allen et al., 1998)
-        if self.stage_values["end"] >= 0.45:  # noqa: PLR2004
-            self.stage_values["end"] = self._adjust_stage("end", windspd, rhmin)
-
-    def _adjust_stage(self, stage: str, windspd: xr.DataArray, rhmin: xr.DataArray) -> float | xr.DataArray:
-        """Adjust the Kc value of a given stage based on climatic conditions."""
-        if stage not in ["mid", "end"]:
-            return self.stage_values[stage]
-        rhmin_stage = self._stage_mean(rhmin, stage, freq=self.freq)
-        windspd_stage = self._stage_mean(windspd, stage, freq=self.freq)
-        return climate_kc_adjustement(self.stage_values[stage], windspd_stage, rhmin_stage, self.height)
-
-    def _stage_mean(self, da: xr.DataArray, stage: str, freq: str) -> xr.DataArray:
-        """Calculate the mean of a input variable over the period corresponding to a given stage."""
-        start, end = self.stages_start_end[stage]
-        return da.where((self.days_since >= start) & (self.days_since < end)).resample(time=freq).mean()
-
-    def _to_be_adjusted(self) -> bool:
-        """Stages that should be adjusted based on climatic conditions."""
-        self._tobe_adjusted = ["mid"]
-        # senescence or drydown phase, no adjustment (see Allen et al., 1998)
-        if self.stage_values["end"] >= 0.45:  # noqa: PLR2004
-            self._tobe_adjusted.append("end")
-
-    def _get_stages_start_end(self) -> None:
-        """Create a dictionary with the start and end days of each stage of the growing season."""
-        self.stages_start_end = {
-            stage: (sum(list(self.stage_lengths.values())[:i]), sum(list(self.stage_lengths.values())[: i + 1]))
-            for i, stage in enumerate(self.stage_lengths.keys())
-        }
-
-    def _get_days_since(self, time) -> None:
-        """Create a dataset with the number of days since the start of the growing season for each stage."""
-        self.days_since = daily_doy_to_days_since(time.dt.dayofyear, start=self.start_date)
-
-
 def load_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
     """
     Load NIR input variables from netCDF files.
@@ -389,3 +196,146 @@ def compute_windspd_hursmin_mean(kc_params: KcParameters, resolution: str, overw
                         hursmin.chunk(chunks), doy_bounds=(start, end), freq=freq, include_bounds=(True, False)
                     )
                     write_netcdf(hursmin_mean, INDICATORPATH / fname, progressbar=True, verbose=True)
+
+
+class KcCurve:
+    """
+    Class to compute the crop coefficient (Kc) curve from the crop Kc parameters.
+
+    Parameters
+    ----------
+    kc_params : KcParameters
+        Crop coefficient parameters for the crop.
+    """
+
+    def __init__(self, kc_params: KcParameters):
+        self.start_date = kc_params.start_date
+        self.stage_values = kc_params.stage_values
+        self.stage_lengths = kc_params.stage_lengths
+        self.height = kc_params.height
+        self.freq = kc_params.freq
+        self.tobe_adjusted = kc_params.stages_to_be_adjusted()
+
+    def curve(self, like, scenario: str, resolution: str) -> xr.DataArray:
+        """
+        Compute the crop coefficient (Kc) curve based on the crop Kc parameters for a given scenario and resolution.
+
+        Parameters
+        ----------
+        like : xr.DataArray
+            A DataArray with the same dimensions as the desired output Kc curve.
+        scenario : str
+            The climate scenario to use to open variables for Kc adjustment.
+        resolution : str
+            The spatial resolution to use to open variables for Kc adjustment.
+
+        Returns
+        -------
+        xr.DataArray
+            A DataArray containing the computed crop coefficient (Kc) curve with
+            the same dimensions as the input `like` DataArray.
+        """
+        daysince = daily_doy_to_days_since(like.time.dt.dayofyear, start=self.start_date)
+        like_chunks = {k: v for k, v in like.chunksizes.items() if k != "time"}
+
+        # empty array to hold the crop coefficient values
+        kc = xr.full_like(like, fill_value=np.nan).rename("crop_coefficient")
+
+        # init stage
+        start, end = self._start_end("init")
+        kcinit = self.stage_values["init"]
+        kc = xr.where((daysince >= start) & (daysince < end), kcinit, kc)
+
+        # mid stage
+        start, end = self._start_end("mid")
+        kcmid = self.adjust("mid", scenario, resolution).chunk(like_chunks)
+        if isinstance(kcmid, xr.DataArray):
+            kcmid = kcmid.reindex(time=like.time, method="ffill")
+        kc = xr.where((daysince >= start) & (daysince < end), kcmid, kc)
+
+        # end stage
+        start, end = self._start_end("end")
+        kcend = self.adjust("end", scenario, resolution).chunk(like_chunks)
+        if isinstance(kcend, xr.DataArray):
+            kcend = kcend.reindex(time=like.time, method="ffill")
+        kc = xr.where(daysince == end, kcend, kc)
+
+        # interpolate missing values
+        kc = kc.chunk(time=-1).interpolate_na(dim="time", method="linear")
+
+        # mask out values outside the growing season
+        return kc.where((daysince >= 0) & (daysince <= end))
+
+    def adjust(self, stage: str, scenario: str, resolution: str) -> float | xr.DataArray:
+        """
+        Adjust the crop coefficient (Kc) value for a given stage based on wind speed and minimum relative humidity.
+
+        Parameters
+        ----------
+        stage : str
+            The growth stage to adjust (e.g., "init", "mid", "end").
+        scenario : str
+            The climate scenario to use for the Kc adjustment.
+        resolution : str
+            The spatial resolution to use for the Kc adjustment.
+
+        Returns
+        -------
+        float | xr.DataArray
+            The adjusted crop coefficient (Kc) value for the specified stage.
+        """
+        if stage not in self.tobe_adjusted:
+            return self.stage_values[stage]
+
+        windspd, hursmin = self.open_windspd_hursmin_mean(stage, scenario, resolution)
+        return climate_kc_adjustement(self.stage_values[stage], windspd, hursmin, self.height)
+
+    def open_windspd_hursmin_mean(
+        self, stage: str, scenario: str, resolution: str
+    ) -> tuple[xr.DataArray, xr.DataArray]:
+        """
+        Open the wind speed and minimum relative humidity data for a given stage, scenario, and resolution.
+
+        Parameters
+        ----------
+        stage : str
+            The growth stage to retrieve data for (e.g., "init", "mid", "end").
+        scenario : str
+            The climate scenario to use for the data retrieval.
+        resolution : str
+            The spatial resolution to use for the data retrieval.
+
+        Returns
+        -------
+        tuple[xr.DataArray, xr.DataArray]
+            A tuple containing the wind speed and minimum relative humidity DataArrays.
+        """
+        start, end = self._start_end(stage)
+
+        # wind speed
+        fname = f"windspd_{self.start_date}_{start}-{end}_{self.freq}_{scenario}_{resolution}.nc"
+        if (INDICATORPATH / fname).exists():
+            windspd = xr.open_dataarray(INDICATORPATH / fname)
+        else:
+            raise FileNotFoundError(
+                f"{INDICATORPATH / fname} not found. Please run compute_windspd_hursmin_mean() first."
+            )
+
+        # minimum relative humidity
+        fname = f"hursmin_{self.start_date}_{start}-{end}_{self.freq}_{scenario}_{resolution}.nc"
+        if (INDICATORPATH / fname).exists():
+            hursmin = xr.open_dataarray(INDICATORPATH / fname)
+        else:
+            raise FileNotFoundError(
+                f"{INDICATORPATH / fname} not found. Please run compute_windspd_hursmin_mean() first."
+            )
+
+        return windspd, hursmin
+
+    def _start_end(self, stage: str) -> tuple[int, int]:
+        """Return the start and end days since the start of the growing season for a given stage."""
+        if stage not in self.stage_lengths:
+            raise ValueError(f"Stage '{stage}' not found in stage_lengths.")
+        start = sum(list(self.stage_lengths.values())[: list(self.stage_lengths.keys()).index(stage)])
+        end = start + self.stage_lengths[stage]
+        return start, end
