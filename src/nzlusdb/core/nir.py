@@ -335,7 +335,7 @@ def load_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
     return select_hist_proj(da, period=period, start_date=TIMEPERIOD[0], end_date=TIMEPERIOD[1], freq=freq)
 
 
-def compute_windspd_hursmin_mean(kc_params: KcParameters, resolution: str, overwrite: bool = False):
+def compute_windspd_hursmin_mean(kc_params: KcParameters, resolution: str, overwrite: bool = False):  # noqa: PLR0914
     """
     Compute wind speed and minimum relative humidity for Kc adjustment.
 
@@ -352,15 +352,18 @@ def compute_windspd_hursmin_mean(kc_params: KcParameters, resolution: str, overw
         resolution = [resolution]
 
     tobe_adjusted = kc_params.stages_to_be_adjusted()
-    chunks = {"time": xr.groupers.TimeResampler("YS-JUL")}
+    freq = kc_params.freq
+    start_date = kc_params.start_date
+    chunks = {"time": xr.groupers.TimeResampler(freq)}
 
     for res in resolution:
         climDS = climateDS[f"nzlusdb_{res}"]
 
-        for scen in climDS.scenario:
-            hursmin = load_nir_inputs("hursmin", scen, climDS.res, freq="YS-JUL").convert_calendar("noleap")
-            windspd = load_nir_inputs("windspd", scen, climDS.res, freq="YS-JUL").convert_calendar("noleap")
-            doys = doys_from_string("10-15", hursmin.time, freq="YS-JUL")
+        # for scen in climDS.scenario:
+        for scen in ["historical"]:
+            hursmin = load_nir_inputs("hursmin", scen, climDS.res, freq=freq).convert_calendar("noleap")
+            windspd = load_nir_inputs("windspd", scen, climDS.res, freq=freq).convert_calendar("noleap")
+            doys = doys_from_string(start_date, hursmin.time, freq=freq)
 
             for stage in tobe_adjusted:
                 start_stage, end_stage = kc_params._start_end(stage)
@@ -368,21 +371,21 @@ def compute_windspd_hursmin_mean(kc_params: KcParameters, resolution: str, overw
                 end = days_since_to_doy(doy_to_days_since(doys) + end_stage)
 
                 # Compute mean wind speed for the stage
-                fname = f"windspd_10-15_{start_stage}-{end_stage}_YS-JUL_{scen}_{climDS.res}.nc"
+                fname = f"windspd_{start_date}_{start_stage}-{end_stage}_{freq}_{scen}_{climDS.res}.nc"
                 if (INDICATORPATH / fname).exists() and not overwrite:
                     click.echo(f"{fname} exists, skipping...")
                 else:
                     wind_mean = atmos.sfcWind_mean(
-                        windspd.chunk(chunks), doy_bounds=(start, end), freq="YS-JUL", include_bounds=(True, False)
+                        windspd.chunk(chunks), doy_bounds=(start, end), freq=freq, include_bounds=(True, False)
                     )
                     write_netcdf(wind_mean, INDICATORPATH / fname, progressbar=True, verbose=True)
 
                 # Compute mean minimum relative humidity for the stage
-                fname = f"hursmin_10-15_{start_stage}-{end_stage}_YS-JUL_{scen}_{climDS.res}.nc"
+                fname = f"hursmin_{start_date}_{start_stage}-{end_stage}_{freq}_{scen}_{climDS.res}.nc"
                 if (INDICATORPATH / fname).exists() and not overwrite:
                     click.echo(f"{fname} exists, skipping...")
                 else:
                     hursmin_mean = indicators.hursmin_mean(
-                        hursmin.chunk(chunks), doy_bounds=(start, end), freq="YS-JUL", include_bounds=(True, False)
+                        hursmin.chunk(chunks), doy_bounds=(start, end), freq=freq, include_bounds=(True, False)
                     )
                     write_netcdf(hursmin_mean, INDICATORPATH / fname, progressbar=True, verbose=True)
