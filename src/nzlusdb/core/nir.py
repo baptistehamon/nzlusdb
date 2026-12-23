@@ -253,16 +253,16 @@ class KcCurve:
 
         # mid stage
         start, end = self._start_end("mid")
-        kcmid = self.adjust("mid", scenario, resolution).chunk(like_chunks)
+        kcmid = self.adjust("mid", scenario, resolution)
         if isinstance(kcmid, xr.DataArray):
-            kcmid = kcmid.reindex(time=like.time, method="ffill")
+            kcmid = kcmid.chunk(like_chunks).reindex(time=like.time, method="ffill")
         kc = xr.where((daysince >= start) & (daysince < end), kcmid, kc)
 
         # end stage
         start, end = self._start_end("end")
-        kcend = self.adjust("end", scenario, resolution).chunk(like_chunks)
+        kcend = self.adjust("end", scenario, resolution)
         if isinstance(kcend, xr.DataArray):
-            kcend = kcend.reindex(time=like.time, method="ffill")
+            kcend = kcend.chunk(like_chunks).reindex(time=like.time, method="ffill")
         kc = xr.where(daysince == end, kcend, kc)
 
         # interpolate missing values
