@@ -168,36 +168,15 @@ class LandUse:
         def _set_index(ds):
             return ds.set_index(time=["scenario", "period"])
 
-        def _1km_mmm_robustness(path, **kwargs):
-            fp = []
-            for s in ["ssp126", "ssp245", "ssp370", "ssp585"]:
-                out = _mmm_robustness(scenario=s, **kwargs)
-                freq_name = kwargs.get("nir_freq") or ""
-                if freq_name:
-                    freq_name = "_" + freq_name
-                if s == "ssp126":
-                    histfname = f"{self.name}_tmp_mmm-change-robustness{freq_name}_historical.nc"
-                    write_netcdf(out.isel(time=0), path / histfname, progressbar=True, verbose=True)
-                out = out.drop_isel(time=0)
-                fname = f"{self.name}_tmp_mmm-change-robustness{freq_name}_{s}.nc"
-                fp.append(path / fname)
-                write_netcdf(out, path / fname, progressbar=True, verbose=True)
-            return xr.concat(
-                [
-                    xr.open_dataset(path / histfname).assign_coords({"scenario": "historical", "period": "1980-2009"}),
-                    xr.open_mfdataset(fp, combine="by_coords", preprocess=_set_index).reset_index("time"),
-                ],
-                dim="time",
-            )
-
-        def _assign_attrs(ds):
+        def _assign_attrs(ds, soilterrain=True):
             climDS = climateDS[f"nzlusdb_{self.resolution}"]
             return ds.assign_attrs(
                 {
                     **self._db_attrs,
                     **{
-                        "source": f"NZGLID (https://doi.org/10.5281/zenodo.19901807); "
-                        f"{climDS.name} ({climDS.reference}): {', '.join(climDS.model)}",
+                        "source": "NZGLID (https://doi.org/10.5281/zenodo.19901807); "
+                        if soilterrain
+                        else f"{climDS.name} ({climDS.reference}): {', '.join(climDS.model)}",
                     },
                 }
             )
@@ -221,11 +200,8 @@ class LandUse:
                 self.resolution = res
                 self.compute_nir(scenario=["historical", "ssp126", "ssp245", "ssp370", "ssp585"], recompute=rerun_nir)
                 for freq in ["monthly", "seasonal", "annual"]:
-                    if self.resolution == "5km":
-                        ds = _mmm_robustness(variable="nir", nir_freq=freq)
-                    else:
-                        ds = _1km_mmm_robustness(self.path / "nir", variable="nir", nir_freq=freq)
-                    ds = _assign_attrs(ds)
+                    ds = _mmm_robustness(variable="nir", nir_freq=freq)
+                    ds = _assign_attrs(ds, soilterrain=False)
                     self.write_output(ds, "net_irrigation_requirement", self.path / "nir", var_suffix=freq)
                     self.stats_summary(f"net-irrigation-requirement-{freq}", self.path / "nir")
             self.summary_figs("net-irrigation-requirement-annual", self.path / "nir")
@@ -468,7 +444,6 @@ class LandUse:
         write_netcdf(data, fp, progressbar=True, verbose=True)
         data = xr.open_dataset(fp)
 
-        data = data.set_index(time=list(data.time.coords))
         self._write_output_as_raster(data, variable, path, **kwargs)
         data.close()
 
@@ -850,8 +825,12 @@ class LandUse:
             "robustness_coefficient": f"{var_name}-robustness-coefficient",
         }
 
+        time_coords = list(data.time.coords)
+        scen_idx = time_coords.index("scenario")
+        data = data.set_index(time=time_coords)
+
         for time in data.time.values:
-            path_scen = path / time[1]
+            path_scen = path / time[scen_idx]
             path_scen.mkdir(parents=True, exist_ok=True)
             for var in [variable, "change", "robustness_categories", "robustness_coefficient"]:
                 if all([i in time for i in ["historical", "1980-2009"]]) and var in [
