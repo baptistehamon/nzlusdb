@@ -105,18 +105,18 @@ def climate_kc_adjustement(kc, windspd, rhmin, height):
     return kc + (0.04 * (windspd - 2) - 0.004 * (rhmin - 45)) * (height / 3) ** 0.3
 
 
-def load_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
+def open_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
     """
-    Load NIR input variables from netCDF files.
+    Open NIR input variables from netCDF files.
 
     Parameters
     ----------
     variable : {"etp", "peff", "hursmin", "windspd"}
-        The name of the variable to load.
+        The name of the variable to open.
     scenario : {"historical", "ssp126", "ssp245", "ssp370", "ssp585"}
-        The climate scenario for which to load the variable.
+        The climate scenario for which the variable should be opened.
     resolution : {"25km", "5km"}
-        The spatial resolution of the data to load.
+        The spatial resolution of the variable to open.
     freq : str, optional
         The frequency to use when selecting the data with `select_hist_proj`. Default is "YS-JUL".
 
@@ -125,19 +125,20 @@ def load_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
     xr.DataArray
         The requested variable as an `xr.DataArray`.
     """
-    if variable == "windspd":
-        variable = "wind_speed_2m"
-    fname = f"{variable}_daily_{scenario}_{resolution}.nc"
-    if scenario == "historical":
-        da = xr.open_dataarray(INDICATORPATH / fname)
-    else:
-        da = xr.concat(
-            [
-                xr.open_dataarray(INDICATORPATH / fname.replace(scenario, "historical")),
-                xr.open_dataarray(INDICATORPATH / fname),
-            ],
-            dim="time",
-        )
+    varname = {
+        "etp": "evspsblpot",
+        "peff": "daily_effective_precipitation",
+        "hursmin": "minimum_relative_humidity",
+        "windspd": "sfcWind",
+    }.get(variable, None)
+    variable = "wind_speed_2m" if variable == "windspd" else variable
+
+    fname = f"{variable}_daily_historical_{resolution}.nc"
+    fp = [INDICATORPATH / fname]
+    if scenario != "historical":
+        fp.append(INDICATORPATH / fname.replace("historical", scenario))
+
+    da = xr.open_mfdataset(fp, combine="by_coords")[varname]
     period = "projection" if scenario != "historical" else "historical"
     da = da.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in da.dims else da
     return select_hist_proj(da, period=period, start_date=TIMEPERIOD[0], end_date=TIMEPERIOD[1], freq=freq)
@@ -169,8 +170,8 @@ def compute_windspd_hursmin_mean(kc_params: KcParameters, resolution: str, overw
 
         # for scen in climDS.scenario:
         for scen in ["historical"]:
-            hursmin = load_nir_inputs("hursmin", scen, climDS.res, freq=freq).convert_calendar("noleap")
-            windspd = load_nir_inputs("windspd", scen, climDS.res, freq=freq).convert_calendar("noleap")
+            hursmin = open_nir_inputs("hursmin", scen, climDS.res, freq=freq).convert_calendar("noleap")
+            windspd = open_nir_inputs("windspd", scen, climDS.res, freq=freq).convert_calendar("noleap")
             doys = doys_from_string(start_date, hursmin.time, freq=freq)
 
             for stage in tobe_adjusted:
