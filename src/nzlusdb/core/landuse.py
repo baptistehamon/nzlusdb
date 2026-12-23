@@ -18,7 +18,7 @@ from xclim import ensembles as xens
 import nzlusdb
 from nzlusdb import nir as nirmod
 from nzlusdb.core.climdataset import climateDS
-from nzlusdb.core.nir import KcCurve, load_nir_inputs
+from nzlusdb.core.nir import KcCurve, open_nir_inputs
 from nzlusdb.core.plot import (
     bndnorm_nir,
     bndnorm_nir_change,
@@ -781,36 +781,32 @@ class LandUse:
         lsa.data.attrs = {"land_use": lsa.land_use, "criteria": lsa._criteria_list, **lsa.attrs}
         return lsa.data
 
-    def _compute_monthly_nir(self, scenario: str = "historical", model=None) -> xr.DataArray:
-        """Internal method to compute monthly NIR for a single scenario and model."""
+    def _compute_monthly_nir(self, scenario: str = "historical") -> xr.DataArray:
+        """Internal method to compute monthly NIR for a single scenario."""
         self._get_kc_parameters()
-        etp, peff, rhmin, windspd = self._load_nir_inputs(scenario=scenario)
-        if model is not None:
-            etp = etp.sel(realization=model)
-            peff = peff.sel(realization=model)
-            rhmin = rhmin.sel(realization=model)
-            windspd = windspd.sel(realization=model)
+        climDS = climateDS[f"nzlusdb_{self.resolution}"]
+        etp, peff = self._open_etp_peff(scenario=scenario)
+        chunks = {"realization": 1, "lat": 65} if self.resolution == "1km" else {}
+        etp = etp.chunk(chunks)
+        peff = peff.chunk(chunks)
 
-        kc = KcCurve(**self.Kc_params, time=peff.time)
-        # return kc.stage_values["end"]
-        kc.adjust(windspd=windspd, rhmin=rhmin)
-        kc = kc.curve(like=peff)
+        kc = KcCurve(self.Kc_params)
+        kc = kc.curve(peff, scenario=scenario, resolution=climDS.res)
 
         cwr = etp * kc
         nir = (cwr - peff).clip(min=0).rename("net_irrigation_requirement")
 
         nir = nir.resample(time="MS").sum(min_count=1)
-        climDS = climateDS[f"nzlusdb_{self.resolution}"]
         nir.attrs = {
             "long_name": f"{self.long_name} Net Irrigation Requirement",
             "short_name": f"{self.name}_net_irrigation_requirement",
             "units": "mm",
-            "description": "Net irrigation requirement computed as the difference between effective precipitation "
-            "(Peff) and crop water requirement (CWR).",
+            "description": "Monthly net irrigation requirement computed as the difference between daily effective "
+            "precipitation (Peff) and daily crop water requirement (CWR).",
             **self._db_attrs,
             "source": f"{climDS.name} ({climDS.reference})",
         }
-        return nir
+        return nir.convert_calendar("standard")
 
     def _write_output_as_raster(
         self,
@@ -926,16 +922,12 @@ class LandUse:
         else:
             raise ValueError(f"Kc parameters '{crop_params}' not found in nir module.")
 
-    def _load_nir_inputs(
-        self, scenario: str = "historical"
-    ) -> tuple[xr.DataArray, xr.DataArray, xr.DataArray, xr.DataArray]:
-        """Load NIR input variables based on scenario and resolution."""
+    def _open_etp_peff(self, scenario: str = "historical") -> tuple[xr.DataArray, xr.DataArray]:
+        """Open etp and peff inputs for NIR computation based on scenario and resolution."""
         clim_res = {"5km": "25km", "1km": "5km"}.get(self.resolution, None)
-        etp = load_nir_inputs("etp", scenario=scenario, resolution=clim_res)
-        peff = load_nir_inputs("peff", scenario=scenario, resolution=clim_res)
-        rhmin = load_nir_inputs("hursmin", scenario=scenario, resolution=clim_res)
-        windspd = load_nir_inputs("windspd", scenario=scenario, resolution=clim_res)
-        return etp, peff, rhmin, windspd
+        etp = open_nir_inputs("etp", scenario=scenario, resolution=clim_res, freq=self.Kc_params.freq)
+        peff = open_nir_inputs("peff", scenario=scenario, resolution=clim_res, freq=self.Kc_params.freq)
+        return etp, peff
 
     def _agriculture_mask(self) -> xr.DataArray:
         """Create a mask for agricultural land use areas."""
