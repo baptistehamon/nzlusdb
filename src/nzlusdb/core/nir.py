@@ -139,6 +139,7 @@ def load_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
             dim="time",
         )
     period = "projection" if scenario != "historical" else "historical"
+    da = da.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in da.dims else da
     return select_hist_proj(da, period=period, start_date=TIMEPERIOD[0], end_date=TIMEPERIOD[1], freq=freq)
 
 
@@ -310,12 +311,17 @@ class KcCurve:
         tuple[xr.DataArray, xr.DataArray]
             A tuple containing the wind speed and minimum relative humidity DataArrays.
         """
+
+        def _rename_dims(da: xr.DataArray) -> xr.DataArray:
+            """Rename dimensions to standard names."""
+            return da.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in da.dims else da
+
         start, end = self._start_end(stage)
 
         # wind speed
         fname = f"windspd_{self.start_date}_{start}-{end}_{self.freq}_{scenario}_{resolution}.nc"
         if (INDICATORPATH / fname).exists():
-            windspd = xr.open_dataarray(INDICATORPATH / fname)
+            windspd = _rename_dims(xr.open_dataarray(INDICATORPATH / fname))
         else:
             raise FileNotFoundError(
                 f"{INDICATORPATH / fname} not found. Please run compute_windspd_hursmin_mean() first."
@@ -324,7 +330,7 @@ class KcCurve:
         # minimum relative humidity
         fname = f"hursmin_{self.start_date}_{start}-{end}_{self.freq}_{scenario}_{resolution}.nc"
         if (INDICATORPATH / fname).exists():
-            hursmin = xr.open_dataarray(INDICATORPATH / fname)
+            hursmin = _rename_dims(xr.open_dataarray(INDICATORPATH / fname))
         else:
             raise FileNotFoundError(
                 f"{INDICATORPATH / fname} not found. Please run compute_windspd_hursmin_mean() first."
