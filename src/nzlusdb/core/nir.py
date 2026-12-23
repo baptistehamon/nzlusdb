@@ -105,7 +105,7 @@ def climate_kc_adjustement(kc, windspd, rhmin, height):
     return kc + (0.04 * (windspd - 2) - 0.004 * (rhmin - 45)) * (height / 3) ** 0.3
 
 
-def open_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
+def open_nir_inputs(variable, scenario, resolution, freq="YS-JUL", as_noleap=True):
     """
     Open NIR input variables from netCDF files.
 
@@ -119,6 +119,8 @@ def open_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
         The spatial resolution of the variable to open.
     freq : str, optional
         The frequency to use when selecting the data with `select_hist_proj`. Default is "YS-JUL".
+    as_noleap : bool, optional
+        Whether to convert the calendar of the opened data to "noleap". Default is True.
 
     Returns
     -------
@@ -141,6 +143,7 @@ def open_nir_inputs(variable, scenario, resolution, freq="YS-JUL"):
     da = xr.open_mfdataset(fp, combine="by_coords")[varname]
     period = "projection" if scenario != "historical" else "historical"
     da = da.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in da.dims else da
+    da = da.convert_calendar("noleap") if as_noleap else da
     return select_hist_proj(da, period=period, start_date=TIMEPERIOD[0], end_date=TIMEPERIOD[1], freq=freq)
 
 
@@ -313,16 +316,17 @@ class KcCurve:
             A tuple containing the wind speed and minimum relative humidity DataArrays.
         """
 
-        def _rename_dims(da: xr.DataArray) -> xr.DataArray:
-            """Rename dimensions to standard names."""
-            return da.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in da.dims else da
+        def _preprocess(da: xr.DataArray) -> xr.DataArray:
+            """Rename dimensions to standard names and convert calendar to 'noleap'."""
+            da = da.rename({"latitude": "lat", "longitude": "lon"}) if "latitude" in da.dims else da
+            return da.convert_calendar("noleap")
 
         start, end = self._start_end(stage)
 
         # wind speed
         fname = f"windspd_{self.start_date}_{start}-{end}_{self.freq}_{scenario}_{resolution}.nc"
         if (INDICATORPATH / fname).exists():
-            windspd = _rename_dims(xr.open_dataarray(INDICATORPATH / fname))
+            windspd = _preprocess(xr.open_dataarray(INDICATORPATH / fname))
         else:
             raise FileNotFoundError(
                 f"{INDICATORPATH / fname} not found. Please run compute_windspd_hursmin_mean() first."
@@ -331,7 +335,7 @@ class KcCurve:
         # minimum relative humidity
         fname = f"hursmin_{self.start_date}_{start}-{end}_{self.freq}_{scenario}_{resolution}.nc"
         if (INDICATORPATH / fname).exists():
-            hursmin = _rename_dims(xr.open_dataarray(INDICATORPATH / fname))
+            hursmin = _preprocess(xr.open_dataarray(INDICATORPATH / fname))
         else:
             raise FileNotFoundError(
                 f"{INDICATORPATH / fname} not found. Please run compute_windspd_hursmin_mean() first."
