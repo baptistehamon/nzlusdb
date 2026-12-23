@@ -171,8 +171,7 @@ def compute_windspd_hursmin_mean(kc_params: KcParameters, resolution: str, overw
     for res in resolution:
         climDS = climateDS[f"nzlusdb_{res}"]
 
-        # for scen in climDS.scenario:
-        for scen in ["historical"]:
+        for scen in climDS.scenario:
             hursmin = open_nir_inputs("hursmin", scen, climDS.res, freq=freq).convert_calendar("noleap")
             windspd = open_nir_inputs("windspd", scen, climDS.res, freq=freq).convert_calendar("noleap")
             doys = doys_from_string(start_date, hursmin.time, freq=freq)
