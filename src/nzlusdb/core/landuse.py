@@ -338,27 +338,21 @@ class LandUse:
         chunks = {"time": -1, "realization": -1} if self.resolution == "1km" else {}
         return xr.concat([hist, xr.concat(proj, dim="scenario")], dim="time").chunk(chunks)
 
-    def compute_nir(self, scenario: str | list[str] = "historical", model=None, recompute=False) -> None:
+    def compute_nir(self, scenario: str | list[str] = "historical", recompute=False) -> None:
         """
-        Compute net irrigation requirement (NIR) for given scenario(s) and model.
+        Compute net irrigation requirement (NIR) for given scenario(s).
 
         Parameters
         ----------
         scenario : str or list of str, optional
             Scenario(s) to compute NIR for (e.g., 'historical', 'ssp126', 'ssp585'). Default is 'historical'.
-        model : str, optional
-            Climate model to use for the computation. If None, uses all available models. Default is None.
         recompute : bool, optional
             Whether to recompute NIR even if output files already exist. Default is False.
         """
 
-        def _get_freq_offset() -> int:
-            freq = self.Kc_params.get("freq")
-            if freq:
-                month_idx = _MONTH_ABBREVIATIONS.index(freq.split("-")[1]) + 1
-                return month_idx - 7  # base YS-JUL
-            else:  # default YS-JUL
-                return 0
+        def _get_freq_offset(freq) -> int:
+            month_idx = _MONTH_ABBREVIATIONS.index(freq.split("-")[1]) + 1
+            return month_idx - 7  # base YS-JUL
 
         def _resample_season_year(da: xr.DataArray, historical: bool, offset: int) -> tuple[xr.DataArray, xr.DataArray]:
             # Ensure full seasons for historical and projected scenarios
@@ -371,12 +365,28 @@ class LandUse:
                     "time": slice(ssn_offset - offset, ssn_offset) if offset < ssn_offset else slice(None, ssn_offset)
                 }
                 sel_yr = {"time": slice(-ssn_offset, None) if offset > ssn_offset else slice(None, offset)}
-            da_ssn = da.isel(**sel_ssn).resample(time="QS-JUN").sum(min_count=1)
-            freq = self.Kc_params.get("freq") or "YS-JUL"
-            da_yr = da.isel(**sel_yr).resample(time=freq).sum(min_count=1)
+
+            # seasonal nir
+            da_ssn = (
+                da.isel(**sel_ssn)
+                .resample(time="QS-JUN")
+                .sum(min_count=1)
+                .assign_attrs(description=da.attrs["description"].replace("Monthly", "Seasonal"))
+            )
+
+            # annual nir
+            freq = self.Kc_params.freq
+            da_yr = (
+                da.isel(**sel_yr)
+                .resample(time=freq)
+                .sum(min_count=1)
+                .assign_attrs(description=da.attrs["description"].replace("Monthly", "Annual"))
+            )
             if offset < 0:  # put back to YS-JUL
                 da_yr = da_yr.assign_coords(time=(pd.to_datetime(da_yr.time) + pd.DateOffset(months=-offset)))
             return (da_ssn, da_yr)
+
+        self._get_kc_parameters()
 
         if isinstance(scenario, str):
             scenario = [scenario]
@@ -384,29 +394,25 @@ class LandUse:
         path = self.path / "nir"
 
         for scen in scenario:
-            path.mkdir(parents=True, exist_ok=True)
+            path_scen = path / scen
+            path_scen.mkdir(parents=True, exist_ok=True)
             fp = f"{self.name}_net-irrigation-requirement_monthly_{scen}_{self.resolution}_v{self.version}.nc"
-            if recompute or not (path / fp).exists():
-                nir = self._compute_monthly_nir(scen, model)
-                write_netcdf(nir, path / fp, progressbar=True, verbose=True)
-            nir = xr.open_dataarray(path / fp)
+            if recompute or not (path_scen / fp).exists():
+                nir = self._compute_monthly_nir(scen)
+                write_netcdf(nir, path_scen / fp, progressbar=True, verbose=True)
+            nir = xr.open_dataarray(path_scen / fp)
+
+            # Add missing months to get full season for projected scenarios
+            offset = _get_freq_offset(self.Kc_params.freq)
+            if scen != "historical":
+                hist_fp = fp.replace(scen, "historical")
+                nir_hist = xr.open_dataarray(path / "historical" / hist_fp)
+                nir = xr.concat([nir_hist.isel(time=slice(offset, None)), nir], dim="time")
 
             fp = {
-                freq: path / fp.replace("monthly", {"ssn": "seasonal", "yr": "annual"}[freq]) for freq in ["ssn", "yr"]
+                freq: path_scen / fp.replace("monthly", {"ssn": "seasonal", "yr": "annual"}[freq])
+                for freq in ["ssn", "yr"]
             }
-
-            # Add missing month to get full season for projected scenarios
-            offset = _get_freq_offset()
-            if scen != "historical":
-                hist_fp = (
-                    path
-                    / f"{self.name}_net-irrigation-requirement_monthly_historical_{self.resolution}_v{self.version}.nc"
-                )
-                if not hist_fp.exists():
-                    nir_hist = self._compute_monthly_nir("historical", model)
-                    write_netcdf(nir_hist, hist_fp, progressbar=True, verbose=True)
-                nir_hist = xr.open_dataarray(hist_fp)
-                nir = xr.concat([nir_hist.isel(time=offset), nir], dim="time")
 
             nir_ssn, nir_yr = _resample_season_year(nir, historical=scen == "historical", offset=offset)
             for freq, da in zip(["ssn", "yr"], [nir_ssn, nir_yr], strict=True):
@@ -783,7 +789,6 @@ class LandUse:
 
     def _compute_monthly_nir(self, scenario: str = "historical") -> xr.DataArray:
         """Internal method to compute monthly NIR for a single scenario."""
-        self._get_kc_parameters()
         climDS = climateDS[f"nzlusdb_{self.resolution}"]
         etp, peff = self._open_etp_peff(scenario=scenario)
         chunks = {"realization": 1, "lat": 65} if self.resolution == "1km" else {}
