@@ -326,41 +326,59 @@ class LandUse:
             Whether to recompute NIR even if output files already exist. Default is False.
         """
 
-        def _get_freq_offset(freq) -> int:
-            month_idx = _MONTH_ABBREVIATIONS.index(freq.split("-")[1]) + 1
-            return month_idx - 7  # base YS-JUL
+        def _resample_season_year(scenario: str) -> tuple[xr.DataArray, xr.DataArray]:
 
-        def _resample_season_year(da: xr.DataArray, historical: bool, offset: int) -> tuple[xr.DataArray, xr.DataArray]:
-            # Ensure full seasons for historical and projected scenarios
-            ssn_offset = -1  # base QS-JUN vs YS-JUL
-            if historical:
-                sel_ssn = {"time": slice(3 + ssn_offset, ssn_offset)}
-                sel_yr = {"time": slice(12 + offset, offset) if offset < 0 else slice(None, None)}
-            else:
-                sel_ssn = {
-                    "time": slice(ssn_offset - offset, ssn_offset) if offset < ssn_offset else slice(None, ssn_offset)
-                }
-                sel_yr = {"time": slice(-ssn_offset, None) if offset > ssn_offset else slice(None, offset)}
+            def _get_month_freq_offset(freq, base="YS-JUL") -> int:
+                base, month = base.split("-")[1], freq.split("-")[1]
+                ixd = [_MONTH_ABBREVIATIONS.index(m) + 1 for m in [base, month]]
+                return ixd[1] - ixd[0]
+
+            def _get_ssn_sel(freq: str, historical: bool) -> tuple[dict, dict]:
+                offset = _get_month_freq_offset(freq, "QS-JUN")  # seasonal freq of QS-JUN
+                modulo = offset % 3
+                if modulo == 0:
+                    hist_sel, proj_sel = {}, {}
+                else:
+                    hist_sel = {"time": slice(3 - modulo, -modulo)} if historical else {"time": slice(-modulo, None)}
+                    proj_sel = {"time": slice(None, -modulo)} if not historical else {}
+                return hist_sel, proj_sel
+
+            def _open_monthly_nir(scenario: str, hist_sel=None, proj_sel=None) -> xr.DataArray:
+                hist_sel = hist_sel if hist_sel is not None else {}
+                proj_sel = proj_sel if proj_sel is not None else {}
+                fp = f"{self.name}_net-irrigation-requirement_monthly_historical_{self.resolution}_v{self.version}.nc"
+                if hist_sel != {}:
+                    hist = xr.open_dataarray(self.path / "nir" / "historical" / fp).isel(**hist_sel)
+                    if scenario == "historical":
+                        return hist
+                fp = fp.replace("historical", scenario)
+                proj = xr.open_dataarray(self.path / "nir" / scenario / fp).isel(**proj_sel)
+                if hist_sel != {}:
+                    return xr.concat([hist, proj], dim="time")
+                return proj
+
+            freq = self.Kc_params.freq
 
             # seasonal nir
-            da_ssn = (
-                da.isel(**sel_ssn)
-                .resample(time="QS-JUN")
+            hist_sel, proj_sel = _get_ssn_sel(freq, historical=scenario == "historical")
+            nir = _open_monthly_nir(scenario, hist_sel=hist_sel, proj_sel=proj_sel)
+            nir_ssn = (
+                nir.resample(time="QS-JUN")
                 .sum(min_count=1)
-                .assign_attrs(description=da.attrs["description"].replace("Monthly", "Seasonal"))
+                .assign_attrs(description=nir.attrs["description"].replace("Monthly", "Seasonal"))
             )
 
             # annual nir
-            freq = self.Kc_params.freq
-            da_yr = (
-                da.isel(**sel_yr)
-                .resample(time=freq)
+            offset = _get_month_freq_offset(freq, "YS-JUL")
+            nir = _open_monthly_nir(scenario)
+            nir_yr = (
+                nir.resample(time=freq)
                 .sum(min_count=1)
-                .assign_attrs(description=da.attrs["description"].replace("Monthly", "Annual"))
+                .assign_attrs(description=nir.attrs["description"].replace("Monthly", "Annual"))
             )
-            if offset < 0:  # put back to YS-JUL
-                da_yr = da_yr.assign_coords(time=(pd.to_datetime(da_yr.time) + pd.DateOffset(months=-offset)))
-            return (da_ssn, da_yr)
+            if offset != 0:  # put back to YS-JUL
+                nir_yr = nir_yr.assign_coords(time=(pd.to_datetime(nir_yr.time) + pd.DateOffset(months=-offset)))
+            return (nir_ssn, nir_yr)
 
         self._get_kc_parameters()
 
@@ -378,19 +396,12 @@ class LandUse:
                 write_netcdf(nir, path_scen / fp, progressbar=True, verbose=True)
             nir = xr.open_dataarray(path_scen / fp)
 
-            # Add missing months to get full season for projected scenarios
-            offset = _get_freq_offset(self.Kc_params.freq)
-            if scen != "historical":
-                hist_fp = fp.replace(scen, "historical")
-                nir_hist = xr.open_dataarray(path / "historical" / hist_fp)
-                nir = xr.concat([nir_hist.isel(time=slice(offset, None)), nir], dim="time")
-
+            # seasonal and annual NIR
             fp = {
                 freq: path_scen / fp.replace("monthly", {"ssn": "seasonal", "yr": "annual"}[freq])
                 for freq in ["ssn", "yr"]
             }
-
-            nir_ssn, nir_yr = _resample_season_year(nir, historical=scen == "historical", offset=offset)
+            nir_ssn, nir_yr = _resample_season_year(scen)
             for freq, da in zip(["ssn", "yr"], [nir_ssn, nir_yr], strict=True):
                 if recompute or not fp[freq].exists():
                     write_netcdf(da, fp[freq], progressbar=True, verbose=True)
